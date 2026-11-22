@@ -52,9 +52,7 @@ final readonly class ControllerDispatcher implements RequestHandlerInterface
     )]
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
-        /** @var mixed $classname */
         $classname = $request->getAttribute('_classname');
-        /** @var mixed $method */
         $method = $request->getAttribute('_method');
         /** @var array $routeParams */
         $routeParams = $request->getAttribute(Constant::ATTR_PARAMS, []);
@@ -118,7 +116,6 @@ final readonly class ControllerDispatcher implements RequestHandlerInterface
         // and lint-clean (no string-member-selector suppression).
         /** @var callable $action */
         $action = [$controller, $method];
-        /** @var mixed $result */
         $result = $action(...$args);
 
         // 7. Auto-Response Conversion

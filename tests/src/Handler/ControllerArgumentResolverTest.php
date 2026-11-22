@@ -13,9 +13,13 @@ use stdClass;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
 use Waffle\Exception\ValidationException;
 use Waffle\Handler\ControllerArgumentResolver;
+use Waffle\Handler\DtoHydrator;
+use Waffle\Handler\RouteParameterCoercer;
 use Waffle\Service\ReflectionService;
 
 #[CoversClass(ControllerArgumentResolver::class)]
+#[CoversClass(RouteParameterCoercer::class)]
+#[CoversClass(DtoHydrator::class)]
 #[AllowMockObjectsWithoutExpectations]
 final class ControllerArgumentResolverTest extends TestCase
 {
