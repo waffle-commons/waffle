@@ -239,9 +239,19 @@ abstract class AbstractKernel implements KernelInterface, TerminableInterface
         // composes the just-locked runtime container). On any miss the loader logs
         // a warning and returns the runtime container UNCHANGED (RFC-019 mandatory
         // fallback), so the default dev path is entirely unaffected.
+        // S-A08-02: `waffle.paths.compiled_container` (absolute, or relative to the
+        // application root) points the loader at an artifact compiled at image build
+        // into a directory the worker cannot write; outside dev and test the loader
+        // refuses an artifact the worker can write.
+        $artifact =
+            $this->config->getString(key: 'waffle.paths.compiled_container')
+            ?? CompiledContainerLoader::DEFAULT_ARTIFACT;
         $this->container = new CompiledContainerLoader(
-            artifactPath: $root . DIRECTORY_SEPARATOR . CompiledContainerLoader::DEFAULT_ARTIFACT,
+            artifactPath: str_starts_with($artifact, DIRECTORY_SEPARATOR)
+                ? $artifact
+                : $root . DIRECTORY_SEPARATOR . $artifact,
             logger: $this->logger,
+            requireWriteProtected: !in_array($this->environment, [Constant::ENV_DEV, Constant::ENV_TEST], true),
         )->load($this->container);
 
         $this->booted = true;

@@ -56,10 +56,19 @@ final readonly class CompiledContainerLoader
     /** Build command an operator MUST re-run after any code change (AOT-04). */
     public const string REBUILD_COMMAND = 'bin/waffle container:compile';
 
+    /**
+     * @param bool $requireWriteProtected When true, the loader refuses (and falls back) an artifact that the
+     *                                    running process can write, or whose directory it can write, BEFORE
+     *                                    including it: a file-write primitive in the worker must never become
+     *                                    code execution at the next boot. The kernel sets it outside the `dev`
+     *                                    and `test` environments, so production loads only an artifact compiled
+     *                                    at image build into a directory the worker cannot write.
+     */
     public function __construct(
         private string $artifactPath,
         private string $compiledClass = self::DEFAULT_CLASS,
         private LoggerInterface $logger = new NullLogger(),
+        private bool $requireWriteProtected = false,
     ) {}
 
     /**
@@ -77,6 +86,20 @@ final readonly class CompiledContainerLoader
             $this->logger->warning('AOT fast path enabled but no compiled-container artifact was found; falling back to the reflection container.', [
                 'artifact' => $this->artifactPath,
             ]);
+
+            return $runtime;
+        }
+
+        if (
+            $this->requireWriteProtected
+            && (is_writable($this->artifactPath) || is_writable(dirname($this->artifactPath)))
+        ) {
+            $this->logger->warning(
+                'Compiled-container artifact is writable by the worker process; refusing to load it and falling back to the reflection container. Compile it at image build into a directory the worker cannot write.',
+                [
+                    'artifact' => $this->artifactPath,
+                ],
+            );
 
             return $runtime;
         }

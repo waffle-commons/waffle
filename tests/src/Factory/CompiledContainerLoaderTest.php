@@ -188,6 +188,59 @@ final class CompiledContainerLoaderTest extends TestCase
         );
     }
 
+    public function testWriteProtectionRefusesAnArtifactTheWorkerCanWrite(): void
+    {
+        // S-A08-02: a file-write primitive in the worker must not become code
+        // execution at the next boot, so a protected load refuses an artifact the
+        // process can write (the file or its directory) WITHOUT including it.
+        $this->enable();
+        $runtime = new MockContainer();
+        $logger = new RecordingLogger();
+
+        $fqcn = $this->writeValidArtifact();
+        $file = end($this->artifacts);
+        static::assertIsString($file);
+
+        $loader = new CompiledContainerLoader(
+            artifactPath: $file,
+            compiledClass: $fqcn,
+            logger: $logger,
+            requireWriteProtected: true,
+        );
+
+        static::assertSame($runtime, $loader->load($runtime));
+        static::assertFalse(class_exists($fqcn, false), 'a refused artifact is never included');
+        static::assertCount(1, $logger->records);
+        static::assertStringContainsString('writable by the worker', $logger->records[0]['message']);
+    }
+
+    public function testWriteProtectionLoadsAnArtifactTheWorkerCannotWrite(): void
+    {
+        $this->enable();
+        $runtime = new MockContainer();
+
+        $fqcn = $this->writeValidArtifact();
+        $file = end($this->artifacts);
+        static::assertIsString($file);
+        chmod($file, 0o444);
+        chmod($this->tempDir, 0o555);
+        clearstatcache();
+
+        try {
+            $loader = new CompiledContainerLoader(
+                artifactPath: $file,
+                compiledClass: $fqcn,
+                logger: new RecordingLogger(),
+                requireWriteProtected: true,
+            );
+
+            static::assertInstanceOf(CompiledContainerInterface::class, $loader->load($runtime));
+        } finally {
+            chmod($this->tempDir, 0o755);
+            chmod($file, 0o644);
+        }
+    }
+
     public function testEnabledWithMissingArtifactFallsBackAndWarns(): void
     {
         $this->enable();
