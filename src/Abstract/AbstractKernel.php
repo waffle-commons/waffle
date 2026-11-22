@@ -16,23 +16,19 @@ use Waffle\Commons\Contracts\Container\ContainerInterface;
 use Waffle\Commons\Contracts\Core\KernelInterface;
 use Waffle\Commons\Contracts\Core\TerminableInterface;
 use Waffle\Commons\Contracts\EventDispatcher\EventDispatcherInterface;
-use Waffle\Commons\Contracts\Handler\ArgumentResolverInterface;
 use Waffle\Commons\Contracts\Pipeline\MiddlewareStackInterface;
 use Waffle\Commons\Contracts\Security\SecurityInterface;
-use Waffle\Commons\Contracts\Serializer\DtoSerializerInterface;
-use Waffle\Commons\Contracts\Service\ReflectionServiceInterface;
 use Waffle\Commons\Contracts\Service\ResettableInterface;
 use Waffle\Core\System;
 use Waffle\Event\RequestReceivedEvent;
 use Waffle\Event\ResponseGeneratedEvent;
 use Waffle\Event\TerminateEvent;
 use Waffle\Exception\Container\ContainerException;
+use Waffle\Exception\InvalidConfigurationException;
 use Waffle\Exception\WaffleException;
 use Waffle\Factory\CompiledContainerLoader;
 use Waffle\Factory\ContainerFactory;
-use Waffle\Handler\ControllerArgumentResolver;
-use Waffle\Handler\ControllerDispatcher;
-use Waffle\Service\ReflectionService;
+use Waffle\Factory\DefaultTerminalHandlerFactory;
 
 /**
  * Base HTTP kernel: turns a PSR-7 request into a PSR-7 response and exposes the
@@ -122,11 +118,15 @@ abstract class AbstractKernel implements KernelInterface, TerminableInterface
         // handler before configure() runs.
         $fallbackHandler = $this->container->get(RequestHandlerInterface::class);
         if (!$fallbackHandler instanceof RequestHandlerInterface) {
-            $this->logAndThrow(
-                ContainerException::class,
-                'Kernel Error: container returned a non-RequestHandlerInterface instance for the terminal handler.',
-                $request->getMethod(),
-            );
+            $message = 'Kernel Error: container returned a non-RequestHandlerInterface instance for the terminal handler.';
+            $this->logger->critical($message, [
+                'exception' => static::class,
+                'method' => $request->getMethod(),
+                'code' => 500,
+            ]);
+
+            // The code is the HTTP status the ErrorHandler emits.
+            throw new ContainerException($message, 500);
         }
 
         $response = $this->middlewareStack->createHandler($fallbackHandler)->handle($request);
@@ -196,7 +196,7 @@ abstract class AbstractKernel implements KernelInterface, TerminableInterface
 
     /**
      * {@inheritdoc}
-     * @throws WaffleException
+     * @throws WaffleException|InvalidConfigurationException
      */
     #[\Override]
     #[WorkerSafe(
@@ -209,8 +209,7 @@ abstract class AbstractKernel implements KernelInterface, TerminableInterface
             return;
         }
 
-        /** @var string $root */
-        $root = APP_ROOT;
+        $root = $this->applicationRoot();
 
         $containerFactory = new ContainerFactory();
         $services = $this->config->getString(key: 'waffle.paths.services');
@@ -270,90 +269,27 @@ abstract class AbstractKernel implements KernelInterface, TerminableInterface
      */
     protected function registerDefaultTerminalHandler(): void
     {
-        // Fast path: if the terminal handler is already wired (the AppKernelFactory
-        // composes ReflectionService + ArgumentResolver + ControllerDispatcher and
-        // binds RequestHandlerInterface), do nothing. Returning here BEFORE touching
-        // the infra-service slots is deliberate — resolving them through a
-        // SecureContainer would run controller-grade security analysis over framework
-        // plumbing (and ReflectionService's `string|object` union params trip the
-        // analyzer). Apps own the wiring; the kernel only fills the empty-slot case.
-        if ($this->container->has(RequestHandlerInterface::class)) {
-            return;
-        }
-
-        // Sensible defaults for library/test consumers that did NOT pre-wire a
-        // handler. Each lookup is gated by container.has() + a type check, so a
-        // permissive blanket-has() test double cannot starve the kernel of its deps.
-        $reflectionService = $this->resolveOrDefault(
-            ReflectionServiceInterface::class,
-            ReflectionServiceInterface::class,
-            static fn(): ReflectionServiceInterface => new ReflectionService(),
-        );
-
-        $argumentResolver = $this->resolveOrDefault(
-            ArgumentResolverInterface::class,
-            ArgumentResolverInterface::class,
-            fn(): ArgumentResolverInterface => new ControllerArgumentResolver(
-                $this->container,
-                $reflectionService,
-                $this->registeredSerializer(),
-            ),
-        );
-
-        $this->container->set(
-            RequestHandlerInterface::class,
-            new ControllerDispatcher(
-                $this->container,
-                $this->dispatcher,
-                $argumentResolver,
-                serializer: $this->registeredSerializer(),
-            ),
-        );
+        // Apps own the wiring; the kernel only fills the empty-slot case.
+        new DefaultTerminalHandlerFactory($this->container, $this->dispatcher)->register();
     }
 
     /**
-     * The serializer the application registered (API-02), if any: the default
-     * argument resolver hydrates `#[Dto]` parameters with it, and the default
-     * dispatcher writes returned `#[Dto]` objects with it.
+     * The application root: the `waffle.paths.root` configuration value, else the
+     * `APP_ROOT` constant the front controller defines.
+     *
+     * @throws InvalidConfigurationException when neither yields a non-empty path
      */
-    private function registeredSerializer(): ?DtoSerializerInterface
+    private function applicationRoot(): string
     {
-        if (!$this->container->has(DtoSerializerInterface::class)) {
-            return null;
+        $root =
+            $this->config->getString(key: 'waffle.paths.root') ?? (defined('APP_ROOT') ? constant('APP_ROOT') : null);
+        if (!is_string($root) || $root === '') {
+            throw new InvalidConfigurationException(
+                'Kernel Error: no application root; set "waffle.paths.root" or define APP_ROOT.',
+            );
         }
 
-        $serializer = $this->container->get(DtoSerializerInterface::class);
-
-        return $serializer instanceof DtoSerializerInterface ? $serializer : null;
-    }
-
-    /**
-     * Returns the container-bound instance of `$interface` if it exists and is
-     * the expected type; otherwise constructs a default via `$factory`, binds
-     * it to the container, and returns it.
-     *
-     * Defensive against test doubles whose `has()` returns true for unknown IDs
-     * but whose `get()` returns null — without this guard, those doubles would
-     * crash the kernel boot with a TypeError on the first dependency lookup.
-     *
-     * @template TService of object
-     * @param class-string<TService> $interface
-     * @param class-string<TService> $expectedType
-     * @param callable(): TService   $factory
-     * @return TService
-     */
-    private function resolveOrDefault(string $interface, string $expectedType, callable $factory): object
-    {
-        if ($this->container->has($interface)) {
-            $candidate = $this->container->get($interface);
-            if ($candidate instanceof $expectedType) {
-                return $candidate;
-            }
-        }
-
-        $instance = $factory();
-        $this->container->set($interface, $instance);
-        return $instance;
+        return $root;
     }
 
     /**
@@ -369,24 +305,5 @@ abstract class AbstractKernel implements KernelInterface, TerminableInterface
         if ($this->logger instanceof ResettableInterface) {
             $this->logger->reset();
         }
-    }
-
-    /**
-     * Centralized error reporting for the handle loop.
-     * @param string $exceptionClass The class of the exception to throw.
-     * @param string $message The error message.
-     * @param string $method The current method.
-     * @param int $code The HTTP status code (must be 100-599).
-     */
-    private function logAndThrow(string $exceptionClass, string $message, string $method, int $code = 500): never
-    {
-        $this->logger->critical($message, [
-            'exception' => static::class,
-            'method' => $method,
-            'code' => $code,
-        ]);
-
-        // We pass the code to the constructor to ensure ErrorHandler receives a valid HTTP status.
-        throw new $exceptionClass($message, $code);
     }
 }

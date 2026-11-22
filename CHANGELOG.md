@@ -17,12 +17,14 @@ Released in lockstep with the Waffle Commons umbrella tag.
 ### Fixed
 - A union- or intersection-typed controller parameter resolves (route value coerced to the first builtin member it fits, then the request, a `#[Dto]` or the first member service) instead of failing every request with an `Error` (M-kernel-12).
 - `ControllerDispatcher` no longer registers an unknown controller id in the container at request time; it answers a dispatcher error naming the id (M-kernel-19).
+- `AbstractKernel` reads the application root from `waffle.paths.root` (the `APP_ROOT` constant stays the fallback) and throws `InvalidConfigurationException` when neither is set, instead of an undefined-constant `Error`; it throws its terminal-handler `ContainerException` directly (M-kernel-21).
 
 ### Changed
 - CI: TruffleHog v3.100.0 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
 - Development dependencies: PHPUnit 12.5.45, psalm 6.20.13 and igor-php `^0.11.0`. `phpunit.xml` drops `cacheResult`, the PHPUnit 12.5 default.
 - `igor.json`: `Psr\` is back among the safe namespaces, which igor's own defaults include.
 - `ControllerArgumentResolver` delegates route-value coercion to `RouteParameterCoercer` and `#[Dto]` hydration to `DtoHydrator` (both internal, stateless), with no `mixed` in their signatures; behaviour and messages are unchanged (M-kernel-08, M-kernel-03).
+- `AbstractKernel` delegates its default terminal-handler wiring to the internal `DefaultTerminalHandlerFactory`; `registerDefaultTerminalHandler()` keeps its signature (M-kernel-09).
 
 ## [0.1.0-beta7] — 2026-11
 

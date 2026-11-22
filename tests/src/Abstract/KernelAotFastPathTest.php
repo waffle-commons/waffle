@@ -26,6 +26,7 @@ use WaffleTests\Helper\RecordingLogger;
  * logs a warning and keeps the reflection container.
  */
 #[CoversClass(AbstractKernel::class)]
+#[CoversClass(\Waffle\Factory\DefaultTerminalHandlerFactory::class)]
 #[AllowMockObjectsWithoutExpectations]
 final class KernelAotFastPathTest extends TestCase
 {

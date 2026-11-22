@@ -15,6 +15,7 @@ use Waffle\Commons\Contracts\Pipeline\MiddlewareStackInterface;
 use Waffle\Commons\Contracts\Security\SecurityInterface;
 
 #[CoversClass(AbstractKernel::class)]
+#[CoversClass(\Waffle\Factory\DefaultTerminalHandlerFactory::class)]
 #[AllowMockObjectsWithoutExpectations]
 class AbstractKernelCoverageTest extends TestCase
 {

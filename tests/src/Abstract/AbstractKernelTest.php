@@ -275,6 +275,7 @@ class ArgumentController extends BaseController
  * Concrete implementation for testing AbstractKernel logic.
  */
 #[CoversClass(AbstractKernel::class)]
+#[CoversClass(\Waffle\Factory\DefaultTerminalHandlerFactory::class)]
 #[AllowMockObjectsWithoutExpectations] // Add attribute
 class AbstractKernelTest extends TestCase
 {

@@ -28,6 +28,7 @@ use WaffleTests\Abstract\Helper\WebKernel;
  * Targets specific logic branches in AbstractKernel not covered by the main test.
  */
 #[CoversClass(AbstractKernel::class)]
+#[CoversClass(\Waffle\Factory\DefaultTerminalHandlerFactory::class)]
 #[AllowMockObjectsWithoutExpectations]
 class AbstractKernelEdgeCaseTest extends TestCase
 {
