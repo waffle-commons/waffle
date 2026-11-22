@@ -6,10 +6,10 @@ namespace WaffleTests\Factory;
 
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
-use Waffle\Exception\Container\ContainerException;
 use Waffle\Factory\ContainerFactory;
 use WaffleTests\AbstractTestCase as TestCase;
 use WaffleTests\Helper\Controller\TempController;
+use WaffleTests\Helper\MockContainer;
 use WaffleTests\Helper\Service\TempService;
 
 #[CoversClass(ContainerFactory::class)]
@@ -78,20 +78,24 @@ final class ContainerFactoryTest extends TestCase
         static::assertTrue($container->has(id: TempService::class));
     }
 
-    public function testCreateThrowsExceptionForUnknownClassType(): void
+    public function testCreateRegistersOnlyClassesFromPhpFiles(): void
     {
-        // Arrange
-        static::expectException(ContainerException::class);
-        // The factory should report the full path of the problematic file.
-        static::expectExceptionMessageMatches('/Service or class ".*invalid_file\.txt" not found\./');
+        // M-kernel-22: a non-PHP file (a README, a .gitkeep, a backup) is skipped
+        // instead of failing the boot, only a name ending in `.php` is parsed, and a
+        // PHP file declaring no class registers nothing (never the empty id).
+        file_put_contents($this->tempDir . '/invalid_file.txt', 'This is not a PHP class.');
+        touch($this->tempDir . '/.gitkeep');
+        file_put_contents($this->tempDir . '/Backup.php.bak', '<?php namespace Skipped; final class Backup {}');
+        file_put_contents($this->tempDir . '/x.phpunit.xml', '<?php namespace Skipped; final class Xml {}');
+        file_put_contents($this->tempDir . '/functions.php', '<?php function waffle_helper(): void {}');
+        file_put_contents($this->tempDir . '/Kept.php', '<?php namespace Scanned; final class Kept {}');
 
-        // Create a file that the factory is not designed to handle (e.g., not a .php file).
-        $invalidFile = $this->tempDir . '/invalid_file.txt';
-        file_put_contents($invalidFile, 'This is not a PHP class.');
+        $container = new MockContainer();
+        new ContainerFactory()->create(container: $container, directory: $this->tempDir);
 
-        // Action
-        $container = $this->createRealContainer();
-        $factory = new ContainerFactory();
-        $factory->create(container: $container, directory: $this->tempDir);
+        static::assertTrue($container->has('Scanned\\Kept'));
+        static::assertFalse($container->has('Skipped\\Backup'));
+        static::assertFalse($container->has('Skipped\\Xml'));
+        static::assertFalse($container->has(''), 'a class-less file never registers the empty id');
     }
 }

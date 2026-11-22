@@ -7,8 +7,13 @@ namespace Waffle\Factory;
 use Waffle\Commons\Contracts\Constant\Constant;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
 use Waffle\Commons\Utils\Service\ClassParser;
-use Waffle\Exception\Container\ContainerException;
 
+/**
+ * Registers every class declared under a services or controllers directory (or in
+ * one file) in the container, at boot. Only a file whose name ends in `.php` is
+ * parsed; any other file (a README, a `.gitkeep`, a backup) and a PHP file that
+ * declares no class are skipped. An id the container already serves is left as is.
+ */
 final class ContainerFactory
 {
     public function __construct(
@@ -17,73 +22,53 @@ final class ContainerFactory
 
     public function create(ContainerInterface $container, ?string $directory = null): void
     {
-        $this->registerServices(container: $container, directory: $directory);
-    }
+        if ($directory === null || !is_dir($directory)) {
+            return;
+        }
 
-    private function registerServices(ContainerInterface $container, ?string $directory = null): void
-    {
-        if (null !== $directory) {
-            if (!is_dir($directory)) {
-                return;
+        foreach ($this->scanDirectory($directory) as $class) {
+            if ($container->has(id: $class)) {
+                continue;
             }
 
-            $files = $this->scanDirectory($directory);
-
-            foreach ($files as $class) {
-                if ($container->has(id: $class)) {
-                    continue;
-                }
-
-                $container->set(id: $class, concrete: $class);
-            }
+            $container->set(id: $class, concrete: $class);
         }
     }
 
     /**
      * @return list<string>
-     * @throws ContainerException
      */
     private function scanDirectory(string $directory): array
     {
-        /** @var list<string> $files */
-        $files = [];
+        $classes = [];
         $paths = scandir($directory);
 
-        if (!$paths) {
-            return $files;
+        if ($paths === false) {
+            return $classes;
         }
 
         foreach ($paths as $path) {
-            $currentDir = $path === Constant::CURRENT_DIR;
-            $previousDir = $path === Constant::PREVIOUS_DIR;
-            $dsStore = str_contains($path, Constant::DS_STORE);
-            if ($currentDir || $previousDir || $dsStore) {
+            if ($path === Constant::CURRENT_DIR || $path === Constant::PREVIOUS_DIR) {
                 continue;
             }
 
             $file = $directory . DIRECTORY_SEPARATOR . $path;
 
             if (is_dir($file)) {
-                foreach ($this->scanDirectory($file) as $nested) {
-                    if (!is_string($nested)) {
-                        continue;
-                    }
-                    $files[] = $nested;
-                }
+                array_push($classes, ...$this->scanDirectory($file));
                 continue;
             }
 
-            if (str_contains($path, Constant::PHPEXT)) {
-                $className = $this->parser->className($file);
-                if (is_string($className)) {
-                    $files[] = $className;
-                }
+            if (!str_ends_with($path, Constant::PHPEXT)) {
                 continue;
             }
 
-            throw new ContainerException("Service or class \"{$file}\" not found.");
+            $className = $this->parser->className($file);
+            if ($className !== '') {
+                $classes[] = $className;
+            }
         }
 
-        return $files;
+        return $classes;
     }
 }
