@@ -11,6 +11,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - S-B1-02 (MEDIUM, queue).
 - S-B1-07 (LOW, queue).
 - S-B1-08 (LOW, queue).
+- S-A10-04 (LOW, waffle).
 
 ### Fixed
 - A union- or intersection-typed controller parameter resolves (route value coerced to the first builtin member it fits, then the request, a `#[Dto]` or the first member service) instead of failing every request with an `Error` (M-kernel-12).

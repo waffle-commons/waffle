@@ -33,6 +33,9 @@ use Waffle\Exception\ValidationException;
  */
 final readonly class DtoHydrator
 {
+    /** The client-facing message for a plain `InvalidArgumentException` raised during construction. */
+    public const string GENERIC_REJECTION = 'The payload is invalid.';
+
     public function __construct(
         private ReflectionServiceInterface $reflectionService,
         private ?DtoSerializerInterface $serializer = null,
@@ -99,8 +102,11 @@ final readonly class DtoHydrator
             throw $e;
         } catch (InvalidArgumentException $e) {
             // A Property Hook rejected the value with a plain \InvalidArgumentException
-            // (the DTO author opted out of typed reporting). Unify it as a 422.
-            throw new ValidationException(message: $e->getMessage(), field: null, code: 422, previous: $e);
+            // (the DTO author opted out of typed reporting). Unify it as a 422. Only a
+            // ValidationExceptionInterface speaks to the client: a plain exception may
+            // come from any code the constructor calls, so the 422 gets the serializer
+            // path's generic message and the original stays `previous` for the log.
+            throw new ValidationException(message: self::GENERIC_REJECTION, field: null, code: 422, previous: $e);
         }
     }
 
