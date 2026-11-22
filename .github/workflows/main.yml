@@ -48,12 +48,12 @@ jobs:
           php-version: ${{ matrix.php-version }}
           tools: composer:2.11.2@sha256:dd158c0afd41d15fac89e1b4e47b5d42911fe316c3687cd5edac98319b25d028
 
-      # composer.json requires php ^8.5.12: stop here, before anything installs, when
+      # composer.json requires php ^8.5.13: stop here, before anything installs, when
       # setup-php resolves an older 8.5 release.
       - name: Assert the PHP floor
         run: |
-          php -r 'exit(PHP_VERSION_ID >= 80512 ? 0 : 1);' \
-            || { echo "::error::PHP 8.5.12 or later is required; setup-php gave $(php -r 'echo PHP_VERSION;')"; exit 1; }
+          php -r 'exit(PHP_VERSION_ID >= 80513 ? 0 : 1);' \
+            || { echo "::error::PHP 8.5.13 or later is required; setup-php gave $(php -r 'echo PHP_VERSION;')"; exit 1; }
 
       - name: Get Composer cache directory
         id: composer-cache
