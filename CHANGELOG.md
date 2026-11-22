@@ -29,6 +29,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - `ControllerArgumentResolver` delegates route-value coercion to `RouteParameterCoercer` and `#[Dto]` hydration to `DtoHydrator` (both internal, stateless), with no `mixed` in their signatures; behaviour and messages are unchanged (M-kernel-08, M-kernel-03).
 - `AbstractKernel` delegates its default terminal-handler wiring to the internal `DefaultTerminalHandlerFactory`; `registerDefaultTerminalHandler()` keeps its signature (M-kernel-09).
 - The four lifecycle events (`RequestReceivedEvent`, `ResponseGeneratedEvent`, `ControllerArgumentsResolvedEvent`, `TerminateEvent`) are `final readonly` classes; their properties read as before (M-kernel-06).
+- `ContainerFactory` is a `final readonly` class; its constructor and `create()` are unchanged (M-kernel-06).
 
 ## [0.1.0-beta7] — 2026-11
 

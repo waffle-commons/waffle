@@ -14,10 +14,10 @@ use Waffle\Commons\Utils\Service\ClassParser;
  * parsed; any other file (a README, a `.gitkeep`, a backup) and a PHP file that
  * declares no class are skipped. An id the container already serves is left as is.
  */
-final class ContainerFactory
+final readonly class ContainerFactory
 {
     public function __construct(
-        private readonly ClassParser $parser = new ClassParser(),
+        private ClassParser $parser = new ClassParser(),
     ) {}
 
     public function create(ContainerInterface $container, ?string $directory = null): void
