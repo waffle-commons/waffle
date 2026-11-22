@@ -67,9 +67,14 @@ final readonly class ControllerDispatcher implements RequestHandlerInterface
             throw new RuntimeException('Pipeline Error: Invalid controller attributes.');
         }
 
-        // 3. Lazy Load Controller from Container
+        // 3. Resolve the controller from the container. `has()` already answers
+        //    true for any existing class, so an id it rejects is neither a class nor
+        //    a definition: a dispatcher error, never a request-time registration.
         if (!$this->container->has($classname)) {
-            $this->container->set($classname, $classname);
+            throw new RuntimeException(sprintf(
+                'Dispatcher Error: Controller "%s" is not registered and is not a class.',
+                $classname,
+            ));
         }
 
         /** @var object $controller */

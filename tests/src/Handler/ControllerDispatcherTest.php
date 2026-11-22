@@ -68,37 +68,33 @@ class ControllerDispatcherTest extends TestCase
         $this->dispatcher->handle($this->request);
     }
 
-    public function testHandleLazyLoadsController(): void
+    public function testHandleRejectsAnUnknownControllerWithoutMutatingTheContainer(): void
     {
+        // M-kernel-19: a controller id the container cannot serve is a dispatcher
+        // error naming it; the dispatcher never registers a definition at request time.
         $className = 'MyController';
         $this->request
             ->method('getAttribute')
             ->willReturnMap([
                 ['_classname', null, $className],
                 ['_method', null, 'index'],
-                ['_params', [], []], // Fix: Provide params default
+                ['_params', [], []],
             ]);
 
         /** @var ContainerInterface&MockObject $container */
-        $this->container = $this->createMock(ContainerInterface::class); // Keep as mock for checks
+        $this->container = $this->createMock(ContainerInterface::class);
         $this->container->expects($this->once())->method('has')->with($className)->willReturn(false);
-        $this->container->expects($this->once())->method('set')->with($className, $className);
-        $this->container
-            ->expects($this->once())
-            ->method('get')
-            ->with($className)
-            ->willReturn(new class {
-                public function index()
-                {
-                    return new StubResponse(200);
-                }
-            });
+        $this->container->expects($this->never())->method('set');
+        $this->container->expects($this->never())->method('get');
 
         $this->dispatcher = new ControllerDispatcher(
             $this->container,
             null,
             new ControllerArgumentResolver($this->container, new ReflectionService()),
-        ); // Re-init with mock
+        );
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Dispatcher Error: Controller "MyController" is not registered');
         $this->dispatcher->handle($this->request);
     }
 
@@ -173,6 +169,7 @@ class ControllerDispatcherTest extends TestCase
                 ['_params', [], ['id' => '123', 'flag' => 'true', 'amount' => '10.5', 'slug' => 'foo']],
             ]);
 
+        $this->container->method('has')->willReturnCallback(static fn(string $id): bool => $id === 'C');
         $this->container->method('get')->willReturn($controller);
 
         $this->dispatcher->handle($this->request);
@@ -203,6 +200,7 @@ class ControllerDispatcherTest extends TestCase
                 ['_params', [], []],
             ]);
 
+        $this->container->method('has')->willReturnCallback(static fn(string $id): bool => $id === 'C');
         $this->container->method('get')->willReturn($controller);
 
         $this->dispatcher->handle($this->request);
@@ -230,6 +228,7 @@ class ControllerDispatcherTest extends TestCase
                 ['_params', [], []],
             ]);
 
+        $this->container->method('has')->willReturnCallback(static fn(string $id): bool => $id === 'C');
         $this->container->method('get')->willReturn($controller);
         $this->dispatcher->handle($this->request);
 
@@ -253,6 +252,7 @@ class ControllerDispatcherTest extends TestCase
                 ['_params', [], []],
             ]);
 
+        $this->container->method('has')->willReturnCallback(static fn(string $id): bool => $id === 'C');
         $this->container->method('get')->willReturn($controller);
 
         $this->expectException(RuntimeException::class);
