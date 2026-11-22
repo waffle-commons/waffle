@@ -454,6 +454,90 @@ class AbstractKernelTest extends TestCase
         static::assertTrue($logger->wasReset, 'A ResettableInterface logger must be drained on kernel reset.');
     }
 
+    public function testAThrowingContainerResetStillDrainsTheLoggerAndIsRethrown(): void
+    {
+        // S-W1-02: a throwing container reset must not skip the logger drain (its
+        // buffered entries would bleed into the next request on a resident worker).
+        $failure = new \RuntimeException('container reset failed');
+        $container = $this->createStub(ContainerInterface::class);
+        $container->method('reset')->willThrowException($failure);
+
+        $logger = new class extends NullLogger implements ResettableInterface {
+            public int $resets = 0;
+
+            #[\Override]
+            public function reset(): void
+            {
+                $this->resets++;
+            }
+        };
+
+        $kernel = new WebKernel(
+            configDir: $this->testConfigDir,
+            environment: 'dev',
+            container: $container,
+            logger: $logger,
+        );
+
+        $caught = null;
+        try {
+            $kernel->reset();
+        } catch (\RuntimeException $exception) {
+            $caught = $exception;
+        }
+
+        static::assertSame($failure, $caught, 'reset() must rethrow the container failure.');
+        static::assertSame(1, $logger->resets, 'The logger must be drained even when the container reset throws.');
+    }
+
+    public function testTheFirstResetFailureWinsWhenTheLoggerAlsoThrows(): void
+    {
+        $first = new \RuntimeException('container reset failed');
+        $container = $this->createStub(ContainerInterface::class);
+        $container->method('reset')->willThrowException($first);
+
+        $logger = new class extends NullLogger implements ResettableInterface {
+            #[\Override]
+            public function reset(): void
+            {
+                throw new \LogicException('logger reset failed');
+            }
+        };
+
+        $kernel = new WebKernel(
+            configDir: $this->testConfigDir,
+            environment: 'dev',
+            container: $container,
+            logger: $logger,
+        );
+
+        $this->expectExceptionObject($first);
+        $kernel->reset();
+    }
+
+    public function testALoggerResetFailureAloneIsRethrown(): void
+    {
+        $container = $this->createStub(ContainerInterface::class);
+        $logger = new class extends NullLogger implements ResettableInterface {
+            #[\Override]
+            public function reset(): void
+            {
+                throw new \LogicException('logger reset failed');
+            }
+        };
+
+        $kernel = new WebKernel(
+            configDir: $this->testConfigDir,
+            environment: 'dev',
+            container: $container,
+            logger: $logger,
+        );
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('logger reset failed');
+        $kernel->reset();
+    }
+
     public function testBootIsIdempotentOnceBooted(): void
     {
         $kernel = new WebKernel(configDir: $this->testConfigDir, environment: 'dev');

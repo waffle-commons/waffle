@@ -10,6 +10,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Throwable;
 use Waffle\Commons\Contracts\Config\ConfigInterface;
 use Waffle\Commons\Contracts\Constant\Constant;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
@@ -294,16 +295,36 @@ abstract class AbstractKernel implements KernelInterface, TerminableInterface
 
     /**
      * {@inheritdoc}
+     *
+     * Each step runs in isolation: a throwing container reset never skips the
+     * logger drain (its state would survive into the next request on a resident
+     * worker). The first failure is rethrown once every step has run.
+     *
+     * @throws Throwable The first exception a reset step threw.
      */
     #[\Override]
     public function reset(): void
     {
-        $this->container->reset();
+        $failure = null;
+
+        try {
+            $this->container->reset();
+        } catch (Throwable $exception) {
+            $failure = $exception;
+        }
 
         // Drain any buffered logger so log entries never bleed across requests in
         // worker mode. Decoupled: only loggers that opt into ResettableInterface.
         if ($this->logger instanceof ResettableInterface) {
-            $this->logger->reset();
+            try {
+                $this->logger->reset();
+            } catch (Throwable $exception) {
+                $failure ??= $exception;
+            }
+        }
+
+        if ($failure !== null) {
+            throw $failure;
         }
     }
 }
