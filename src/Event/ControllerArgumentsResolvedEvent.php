@@ -6,7 +6,7 @@ namespace Waffle\Event;
 
 use Psr\Http\Message\ServerRequestInterface;
 
-final class ControllerArgumentsResolvedEvent
+final readonly class ControllerArgumentsResolvedEvent
 {
     /**
      * @param array<int, mixed> $arguments

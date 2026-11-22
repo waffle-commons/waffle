@@ -6,7 +6,7 @@ namespace Waffle\Event;
 
 use Psr\Http\Message\ServerRequestInterface;
 
-final class RequestReceivedEvent
+final readonly class RequestReceivedEvent
 {
     public function __construct(
         public private(set) ServerRequestInterface $request,

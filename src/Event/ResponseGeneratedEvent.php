@@ -6,7 +6,7 @@ namespace Waffle\Event;
 
 use Psr\Http\Message\ResponseInterface;
 
-final class ResponseGeneratedEvent
+final readonly class ResponseGeneratedEvent
 {
     public function __construct(
         public private(set) ResponseInterface $response,
