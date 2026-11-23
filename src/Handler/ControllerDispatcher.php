@@ -52,8 +52,8 @@ final readonly class ControllerDispatcher implements RequestHandlerInterface
     )]
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
-        $classname = $request->getAttribute('_classname');
-        $method = $request->getAttribute('_method');
+        $classname = $request->getAttribute(Constant::ATTR_CLASSNAME);
+        $method = $request->getAttribute(Constant::ATTR_METHOD);
         /** @var array $routeParams */
         $routeParams = $request->getAttribute(Constant::ATTR_PARAMS, []);
 

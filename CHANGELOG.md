@@ -31,6 +31,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - `AbstractKernel` delegates its default terminal-handler wiring to the internal `DefaultTerminalHandlerFactory`; `registerDefaultTerminalHandler()` keeps its signature (M-kernel-09).
 - The four lifecycle events (`RequestReceivedEvent`, `ResponseGeneratedEvent`, `ControllerArgumentsResolvedEvent`, `TerminateEvent`) are `final readonly` classes; their properties read as before (M-kernel-06).
 - `ContainerFactory` is a `final readonly` class; its constructor and `create()` are unchanged (M-kernel-06).
+- `ControllerDispatcher` reads the controller and method request attributes through `Constant::ATTR_CLASSNAME` and `Constant::ATTR_METHOD`, the keys the routing middleware writes; the names are unchanged (M-kernel-18).
 
 ## [0.1.0-beta7] — 2026-11
 
