@@ -32,6 +32,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - The four lifecycle events (`RequestReceivedEvent`, `ResponseGeneratedEvent`, `ControllerArgumentsResolvedEvent`, `TerminateEvent`) are `final readonly` classes; their properties read as before (M-kernel-06).
 - `ContainerFactory` is a `final readonly` class; its constructor and `create()` are unchanged (M-kernel-06).
 - `ControllerDispatcher` reads the controller and method request attributes through `Constant::ATTR_CLASSNAME` and `Constant::ATTR_METHOD`, the keys the routing middleware writes; the names are unchanged (M-kernel-18).
+- `ControllerResponseConverter` checks a controller's return value once in `convert()`, so its private conversion strategies take a declared type instead of `mixed`; a value no strategy converts gets the same error as before (M-kernel-03).
 
 ## [0.1.0-beta7] — 2026-11
 

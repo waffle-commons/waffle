@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace WaffleTests\Handler;
 
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
+use stdClass;
 use Waffle\Handler\ControllerResponseConverter;
 use Waffle\Handler\RawHtml;
 use WaffleTests\AbstractTestCase as TestCase;
@@ -253,5 +255,68 @@ final class ControllerResponseConverterTest extends TestCase
         $this->expectExceptionMessage('Controller Error: Returned "int"');
 
         new ControllerResponseConverter($factory)->convert(42);
+    }
+
+    /**
+     * @return iterable<string, array{float|bool|object, string}>
+     */
+    public static function unconvertibleResults(): iterable
+    {
+        yield 'float' => [1.5, 'float'];
+        yield 'bool' => [true, 'bool'];
+        yield 'an object no strategy serves' => [new stdClass(), 'stdClass'];
+    }
+
+    #[DataProvider('unconvertibleResults')]
+    public function testUnconvertibleResultKeepsItsError(float|bool|object $result, string $type): void
+    {
+        $factory = $this->createMock(ResponseFactoryInterface::class);
+        $factory->expects($this->never())->method('createResponse');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(sprintf(
+            'Controller Error: Returned "%s", but no conversion strategy matched.',
+            $type,
+        ));
+
+        new ControllerResponseConverter($factory)->convert($result);
+    }
+
+    public function testResourceResultKeepsItsError(): void
+    {
+        $stream = fopen('php://memory', 'rb');
+        static::assertIsResource($stream);
+
+        $factory = $this->createMock(ResponseFactoryInterface::class);
+        $factory->expects($this->never())->method('createResponse');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(
+            'Controller Error: Returned "resource (stream)", but no conversion strategy matched.',
+        );
+
+        try {
+            new ControllerResponseConverter($factory)->convert($stream);
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    public function testClosedResourceResultKeepsItsError(): void
+    {
+        // A closed resource fails is_resource(), so it must still be refused by name, never reach a typed strategy.
+        $stream = fopen('php://memory', 'rb');
+        static::assertIsResource($stream);
+        fclose($stream);
+
+        $factory = $this->createMock(ResponseFactoryInterface::class);
+        $factory->expects($this->never())->method('createResponse');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(
+            'Controller Error: Returned "resource (closed)", but no conversion strategy matched.',
+        );
+
+        new ControllerResponseConverter($factory)->convert($stream);
     }
 }
