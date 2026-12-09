@@ -19,9 +19,8 @@ use Waffle\Handler\ControllerResponseConverter;
 /**
  * M-kernel-03: no internal signature in the source declares the catch-all type, natively or in a `@param`,
  * `@return` or `@var` tag, and no `@var` annotation names it. An internal signature is a private method, or any
- * method of an `@internal` class. What is left of that type in src is public and comes from a contract
- * (`ResponseConverterInterface::convert()`, `ArgumentResolverInterface::resolve()`,
- * `ReflectionServiceInterface::newInstance()`), which an implementation cannot narrow.
+ * method of an `@internal` class. Since 0.1.0-beta8 no contract hands waffle that type either: `convert()`,
+ * `resolve()` and `newInstance()` take the contracts' value unions (D-103, D-154).
  */
 #[CoversNothing]
 final class NoMixedInternalSignatureTest extends TestCase

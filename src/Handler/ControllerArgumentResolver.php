@@ -6,6 +6,7 @@ namespace Waffle\Handler;
 
 use Psr\Http\Message\ServerRequestInterface;
 use ReflectionNamedType;
+use ReflectionParameter;
 use ReflectionType;
 use ReflectionUnionType;
 use RuntimeException;
@@ -14,7 +15,7 @@ use Waffle\Commons\Contracts\Container\ContainerInterface;
 use Waffle\Commons\Contracts\Handler\ArgumentResolverInterface;
 use Waffle\Commons\Contracts\Serializer\DtoSerializerInterface;
 use Waffle\Commons\Contracts\Service\ReflectionServiceInterface;
-use Waffle\Exception\ValidationException;
+use Waffle\Commons\Utils\Exception\ValidationException;
 
 /**
  * Resolves a controller action's arguments, parameter by parameter, from the first
@@ -46,11 +47,15 @@ final readonly class ControllerArgumentResolver implements ArgumentResolverInter
     }
 
     /**
+     * @param array<string, string> $routeParams The path values of the matched route, by parameter name.
+     *
+     * @return list<string|int|float|bool|array<array-key, string|int|float|bool|array|object|null>|object|null>
+     *
      * @throws ValidationException
      */
     #[\Override]
     public function resolve(
-        string|object $controller,
+        object $controller,
         string $method,
         ServerRequestInterface $request,
         array $routeParams,
@@ -78,7 +83,7 @@ final readonly class ControllerArgumentResolver implements ArgumentResolverInter
 
             // C. Default value.
             if ($parameter->isDefaultValueAvailable()) {
-                $args[] = $parameter->getDefaultValue();
+                $args[] = self::defaultValue($parameter);
                 continue;
             }
 
@@ -91,7 +96,7 @@ final readonly class ControllerArgumentResolver implements ArgumentResolverInter
             throw new RuntimeException(sprintf(
                 'Controller Error: Argument "$%s" in "%s::%s" cannot be resolved. Check type hints or route parameters.',
                 $name,
-                is_object($controller) ? get_class($controller) : $controller,
+                $controller::class,
                 $method,
             ));
         }
@@ -105,6 +110,28 @@ final readonly class ControllerArgumentResolver implements ArgumentResolverInter
      *
      * @throws ValidationException
      */
+    /**
+     * A parameter's default value. It is a constant expression, so a scalar, an array, an object (an enum case,
+     * a `new` initializer) or null, never a resource: the checks only state it for the analyzer.
+     *
+     * @return string|int|float|bool|array<array-key, string|int|float|bool|array|object|null>|object|null
+     */
+    private static function defaultValue(ReflectionParameter $parameter): string|int|float|bool|array|object|null
+    {
+        $default = $parameter->getDefaultValue();
+        if (!is_array($default)) {
+            return $default === null || is_scalar($default) || is_object($default)
+                ? $default
+                : throw new RuntimeException(sprintf(
+                    'Default of "$%s" is a %s.',
+                    $parameter->getName(),
+                    get_debug_type($default),
+                ));
+        }
+
+        return UntypedValues::narrow($default, sprintf('The default of "$%s"', $parameter->getName()));
+    }
+
     private function dependency(?ReflectionType $type, ServerRequestInterface $request): ?object
     {
         $members = match (true) {
@@ -130,10 +157,7 @@ final readonly class ControllerArgumentResolver implements ArgumentResolverInter
             }
 
             if ($this->container->has($class)) {
-                $service = $this->container->get($class);
-                if (is_object($service)) {
-                    return $service;
-                }
+                return $this->container->get($class);
             }
         }
 

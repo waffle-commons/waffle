@@ -15,6 +15,7 @@ use Waffle\Reactive\RequestBroadcastBuffer;
 use WaffleTests\AbstractTestCase as TestCase;
 use WaffleTests\Helper\RecordingLogger;
 
+/** @deprecated since 0.1.0-beta8: tests a deprecated symbol (B15); removed with it in 1.0.0-RC1 */
 #[CoversClass(BroadcastFlushListener::class)]
 final class BroadcastFlushListenerTest extends TestCase
 {

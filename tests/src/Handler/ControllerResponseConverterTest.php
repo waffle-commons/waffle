@@ -281,42 +281,4 @@ final class ControllerResponseConverterTest extends TestCase
 
         new ControllerResponseConverter($factory)->convert($result);
     }
-
-    public function testResourceResultKeepsItsError(): void
-    {
-        $stream = fopen('php://memory', 'rb');
-        static::assertIsResource($stream);
-
-        $factory = $this->createMock(ResponseFactoryInterface::class);
-        $factory->expects($this->never())->method('createResponse');
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage(
-            'Controller Error: Returned "resource (stream)", but no conversion strategy matched.',
-        );
-
-        try {
-            new ControllerResponseConverter($factory)->convert($stream);
-        } finally {
-            fclose($stream);
-        }
-    }
-
-    public function testClosedResourceResultKeepsItsError(): void
-    {
-        // A closed resource fails is_resource(), so it must still be refused by name, never reach a typed strategy.
-        $stream = fopen('php://memory', 'rb');
-        static::assertIsResource($stream);
-        fclose($stream);
-
-        $factory = $this->createMock(ResponseFactoryInterface::class);
-        $factory->expects($this->never())->method('createResponse');
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage(
-            'Controller Error: Returned "resource (closed)", but no conversion strategy matched.',
-        );
-
-        new ControllerResponseConverter($factory)->convert($stream);
-    }
 }

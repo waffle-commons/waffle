@@ -9,6 +9,7 @@ use Waffle\Exception\Container\ContainerException;
 use Waffle\Exception\Container\NotFoundException;
 use WaffleTests\AbstractTestCase as TestCase;
 
+/** @deprecated since 0.1.0-beta8: tests a deprecated symbol (B15); removed with it in 1.0.0-RC1 */
 final class NotFoundExceptionTest extends TestCase
 {
     public function testDefaults(): void

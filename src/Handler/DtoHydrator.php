@@ -13,7 +13,7 @@ use ReflectionUnionType;
 use Waffle\Commons\Contracts\Exception\Validation\ValidationExceptionInterface;
 use Waffle\Commons\Contracts\Serializer\DtoSerializerInterface;
 use Waffle\Commons\Contracts\Service\ReflectionServiceInterface;
-use Waffle\Exception\ValidationException;
+use Waffle\Commons\Utils\Exception\ValidationException;
 
 /**
  * Hydrates a `#[Dto]`-marked controller parameter from the request body, for
@@ -57,6 +57,8 @@ final readonly class DtoHydrator
         if (!is_array($body)) {
             throw new ValidationException(message: sprintf('Expected JSON object body for "%s".', $dtoClass));
         }
+
+        $body = UntypedValues::narrow($body, 'The parsed body');
 
         $params = $this->reflectionService->getConstructorParameters($dtoClass);
 
@@ -106,7 +108,7 @@ final readonly class DtoHydrator
             // ValidationExceptionInterface speaks to the client: a plain exception may
             // come from any code the constructor calls, so the 422 gets the serializer
             // path's generic message and the original stays `previous` for the log.
-            throw new ValidationException(message: self::GENERIC_REJECTION, field: null, code: 422, previous: $e);
+            throw new ValidationException(message: self::GENERIC_REJECTION, field: null, previous: $e);
         }
     }
 
@@ -137,9 +139,7 @@ final readonly class DtoHydrator
      * declared type BEFORE construction. A scalar mismatch (e.g. "thirty" for
      * `int $age`) becomes a field-level 422 here instead of relying on catching
      * PHP's native \TypeError — an Error subclass the framework must let
-     * propagate, never intercept.
-     *
-     * @param array<array-key, string|int|float|bool|array|object|null>|object|string|int|float|bool|null $value
+     * propagate, never intercept. Only the value's own type matters, so an array's elements are not typed here.
      *
      * @throws ValidationException
      */
@@ -176,9 +176,7 @@ final readonly class DtoHydrator
     /**
      * Whether a decoded JSON value can satisfy a declared scalar/array type.
      * Object and class/interface types resolve to `false`: this hydrator fills
-     * scalars and arrays from the request body, not nested objects.
-     *
-     * @param array<array-key, string|int|float|bool|array|object|null>|object|string|int|float|bool $value
+     * scalars and arrays from the request body, not nested objects. Only the value's own type matters.
      */
     private function valueSatisfies(string|int|float|bool|array|object $value, string $typeName): bool
     {
@@ -201,7 +199,6 @@ final readonly class DtoHydrator
         return new ValidationException(
             message: sprintf('Field "%s" must be of type %s for "%s".', $param->getName(), (string) $type, $dtoClass),
             field: $param->getName(),
-            code: 422,
         );
     }
 }

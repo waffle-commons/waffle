@@ -14,6 +14,7 @@ use Throwable;
 use Waffle\Commons\Contracts\Config\ConfigInterface;
 use Waffle\Commons\Contracts\Constant\Constant;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
+use Waffle\Commons\Contracts\Container\LockableContainerInterface;
 use Waffle\Commons\Contracts\Core\KernelInterface;
 use Waffle\Commons\Contracts\Core\TerminableInterface;
 use Waffle\Commons\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -198,6 +199,8 @@ abstract class AbstractKernel implements KernelInterface, TerminableInterface
     /**
      * {@inheritdoc}
      * @throws WaffleException|InvalidConfigurationException
+     * @throws ContainerException When the container cannot be locked (it does not implement
+     *                            LockableContainerInterface, D-076/D-081).
      */
     #[\Override]
     #[WorkerSafe(
@@ -229,10 +232,16 @@ abstract class AbstractKernel implements KernelInterface, TerminableInterface
 
         $this->registerDefaultTerminalHandler();
 
-        // Lock the container to prevent service override after boot
-        if (method_exists($this->container, 'lock')) {
-            $this->container->lock();
+        // Lock the container to prevent service override after boot. A container that cannot be locked would
+        // stay open to registration for the worker's lifetime: refuse it (D-076, D-081).
+        if (!$this->container instanceof LockableContainerInterface) {
+            throw new ContainerException(sprintf(
+                'The kernel container (%s) must implement %s: it is locked once configured.',
+                $this->container::class,
+                LockableContainerInterface::class,
+            ));
         }
+        $this->container->lock();
 
         // AOT-01 fast path: when WAFFLE_AOT=1 and a compiled artifact exists and
         // loads cleanly, swap in the reflection-free compiled container (which

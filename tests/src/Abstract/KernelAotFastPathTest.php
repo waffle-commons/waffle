@@ -126,13 +126,13 @@ final class KernelAotFastPathTest extends TestCase
                     ) {}
 
                     #[\\Override]
-                    public function get(string \$id): mixed { return \$this->runtime->get(\$id); }
+                    public function get(string \$id): object { return \$this->runtime->get(\$id); }
 
                     #[\\Override]
                     public function has(string \$id): bool { return \$this->runtime->has(\$id); }
 
                     #[\\Override]
-                    public function set(string \$id, object|callable|string \$concrete): void { \$this->runtime->set(\$id, \$concrete); }
+                    public function set(string \$id, object|string \$concrete): void { \$this->runtime->set(\$id, \$concrete); }
 
                     #[\\Override]
                     public function reset(): void { \$this->runtime->reset(); }

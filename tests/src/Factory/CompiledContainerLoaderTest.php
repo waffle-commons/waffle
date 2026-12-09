@@ -95,7 +95,7 @@ final class CompiledContainerLoaderTest extends TestCase
                 ) {}
 
                 #[\\Override]
-                public function get(string \$id): mixed
+                public function get(string \$id): object
                 {
                     return \$this->runtime->get(\$id);
                 }
@@ -107,7 +107,7 @@ final class CompiledContainerLoaderTest extends TestCase
                 }
 
                 #[\\Override]
-                public function set(string \$id, object|callable|string \$concrete): void
+                public function set(string \$id, object|string \$concrete): void
                 {
                     \$this->runtime->set(\$id, \$concrete);
                 }
@@ -327,13 +327,13 @@ final class CompiledContainerLoaderTest extends TestCase
                 }
 
                 #[\\Override]
-                public function get(string \$id): mixed { return null; }
+                public function get(string \$id): object { throw new \\RuntimeException('No entry.'); }
 
                 #[\\Override]
                 public function has(string \$id): bool { return false; }
 
                 #[\\Override]
-                public function set(string \$id, object|callable|string \$concrete): void {}
+                public function set(string \$id, object|string \$concrete): void {}
 
                 #[\\Override]
                 public function reset(): void {}

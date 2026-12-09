@@ -20,6 +20,7 @@ use Waffle\Abstract\AbstractKernel;
 use Waffle\Commons\Contracts\Config\ConfigInterface;
 use Waffle\Commons\Contracts\Constant\Constant;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
+use Waffle\Commons\Contracts\Container\LockableContainerInterface;
 use Waffle\Commons\Contracts\Routing\RouterInterface;
 use Waffle\Commons\Contracts\Security\SecurityInterface;
 use Waffle\Commons\Contracts\Service\ResettableInterface;
@@ -29,6 +30,7 @@ use Waffle\Kernel;
 use WaffleTests\Abstract\Helper\StubServerRequest;
 use WaffleTests\Abstract\Helper\WebKernel;
 use WaffleTests\AbstractTestCase as TestCase;
+use WaffleTests\Helper\MissingEntryException;
 
 // --- Local Stubs to ensure stable behavior ---
 
@@ -226,15 +228,21 @@ if (!class_exists('Waffle\Commons\Http\Response')) {
     eval('namespace Waffle\Commons\Http; class Response extends \WaffleTests\Abstract\StubResponse {}');
 }
 
-class StubContainer implements ContainerInterface, PsrContainerInterface
+class StubContainer implements LockableContainerInterface, PsrContainerInterface
 {
+    /** @var array<string, object|string> */
     public array $services = [];
 
     #[\Override]
-    public function get(string $id): mixed
+    public function get(string $id): object
     {
-        return $this->services[$id] ?? null;
+        $service = $this->services[$id] ?? null;
+
+        return is_object($service) ? $service : throw new MissingEntryException(sprintf('No object for "%s".', $id));
     }
+
+    #[\Override]
+    public function lock(): void {}
 
     #[\Override]
     public function has(string $id): bool
@@ -243,7 +251,7 @@ class StubContainer implements ContainerInterface, PsrContainerInterface
     }
 
     #[\Override]
-    public function set(string $id, mixed $concrete): void
+    public function set(string $id, object|string $concrete): void
     {
         // CRITICAL FIX: Prevent ContainerFactory from overwriting our pre-configured objects
         // with class name strings found during scanning.
@@ -321,7 +329,7 @@ class AbstractKernelTest extends TestCase
             ): ResponseInterface {
                 try {
                     return $handler->handle($request);
-                } catch (\Waffle\Exception\RouteNotFoundException $e) {
+                } catch (\Waffle\Commons\Contracts\Routing\Exception\RouteNotFoundExceptionInterface $e) {
                     $response = $this->responseFactory->createResponse(404);
                     $response
                         ->getBody()
@@ -365,9 +373,9 @@ class AbstractKernelTest extends TestCase
                 $request = $request
                     ->withAttribute('_classname', $match->className)
                     ->withAttribute('_method', $match->method)
-                    ->withAttribute('_arguments', $match->arguments)
-                    ->withAttribute('_path', $match->path)
-                    ->withAttribute('_name', $match->name)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_ARGUMENTS, $match->arguments)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_PATH, $match->path)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_NAME, $match->name)
                     ->withAttribute('_params', $match->params);
 
                 return $handler->handle($request);
@@ -419,7 +427,7 @@ class AbstractKernelTest extends TestCase
 
     public function testResetDelegatesToTheContainer(): void
     {
-        $container = $this->createMock(ContainerInterface::class);
+        $container = $this->createMock(LockableContainerInterface::class);
         $container->expects(static::once())->method('reset');
 
         $kernel = new WebKernel(configDir: $this->testConfigDir, environment: 'dev', container: $container);
@@ -428,7 +436,7 @@ class AbstractKernelTest extends TestCase
 
     public function testResetAlsoDrainsAResettableLogger(): void
     {
-        $container = $this->createMock(ContainerInterface::class);
+        $container = $this->createMock(LockableContainerInterface::class);
         $container->expects(static::once())->method('reset');
 
         // A buffered logger that opts into ResettableInterface must be drained on
@@ -753,7 +761,7 @@ class AbstractKernelTest extends TestCase
         $config = $this->createMock(ConfigInterface::class);
         $config->method('getString')->willReturn(null);
 
-        $container = $this->createMock(ContainerInterface::class);
+        $container = $this->createMock(LockableContainerInterface::class);
         $container->method('has')->willReturn(true);
         $container->method('get')->willReturn(new \stdClass());
 
@@ -809,7 +817,9 @@ class AbstractKernelTest extends TestCase
         $this->innerContainer->services[ResponseFactoryInterface::class] = $this->responseFactoryMock;
 
         // Configure Router to throw RouteNotFoundException
-        $this->routerMock->method('matchRequest')->willThrowException(new \Waffle\Exception\RouteNotFoundException());
+        $this->routerMock
+            ->method('matchRequest')
+            ->willThrowException(new \Waffle\Commons\Contracts\Routing\Exception\RouteNotFoundException());
 
         $response = $this->kernel->handle($requestMock);
 
@@ -1101,9 +1111,9 @@ class AbstractKernelTest extends TestCase
                 $request = $request
                     ->withAttribute('_classname', $match->className)
                     ->withAttribute('_method', $match->method)
-                    ->withAttribute('_arguments', $match->arguments)
-                    ->withAttribute('_path', $match->path)
-                    ->withAttribute('_name', $match->name)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_ARGUMENTS, $match->arguments)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_PATH, $match->path)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_NAME, $match->name)
                     ->withAttribute('_params', $match->params);
                 return $handler->handle($request);
             }
@@ -1187,9 +1197,9 @@ class AbstractKernelTest extends TestCase
                 $request = $request
                     ->withAttribute('_classname', $match->className)
                     ->withAttribute('_method', $match->method)
-                    ->withAttribute('_arguments', $match->arguments)
-                    ->withAttribute('_path', $match->path)
-                    ->withAttribute('_name', $match->name)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_ARGUMENTS, $match->arguments)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_PATH, $match->path)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_NAME, $match->name)
                     ->withAttribute('_params', $match->params);
                 return $handler->handle($request);
             }

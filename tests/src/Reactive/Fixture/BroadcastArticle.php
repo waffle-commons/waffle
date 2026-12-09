@@ -22,6 +22,8 @@ use Waffle\Commons\Contracts\Reactive\MutationRecord;
  * So the constructor leaves `$buffer` null (the hook is a no-op) and an explicit
  * {@see self::withBuffer()} step wires the buffer once hydration is complete —
  * from then on only real, post-load mutations broadcast.
+ *
+ * @deprecated since 0.1.0-beta8: a fixture of the deprecated broadcast surface (B15); removed with it in 1.0.0-RC1
  */
 final class BroadcastArticle
 {

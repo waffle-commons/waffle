@@ -7,6 +7,12 @@ Released in lockstep with the Waffle Commons umbrella tag.
 
 ## [Unreleased]
 
+### Deprecated
+- `Exception\ValidationException`, waffle's copy of the framework's validation failure: throw utils' `Waffle\Commons\Utils\Exception\ValidationException` (the handlers now do) and catch contracts' `ValidationExceptionInterface`. Removed in 1.0.0-RC1 (D-101).
+- `Exception\RouteNotFoundException` and `Exception\Container\NotFoundException`, which no framework code throws: catch contracts' `RouteNotFoundExceptionInterface` and `NotFoundExceptionInterface`. Removed in 1.0.0-RC1 (M-kernel-23).
+- `Exception\WaffleException::serialize()`, with the native `#[\Deprecated]` attribute, so a call raises `E_USER_DEPRECATED`: use `getMessage()`, `getCode()` and `getPrevious()`. Removed in 1.0.0-RC1.
+- The broadcast implementation, `Reactive\RequestBroadcastBuffer`, `Reactive\Sse\SseBroadcastTransport` and `Event\Listener\BroadcastFlushListener`: the no-go verdict of 2026-12-05 (SPK-02). A hub-tested design returns in 1.1; until then, dispatch an explicit event. Removed in 1.0.0-RC1.
+
 ### Security
 - S-B1-02 (MEDIUM, queue).
 - S-B1-07 (LOW, queue).
@@ -24,6 +30,11 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - `ContainerFactory` skips a non-PHP file in a services or controllers directory instead of failing the boot with a misleading "not found", parses only names ending in `.php`, and never registers the empty id for a class-less file (M-kernel-22).
 
 ### Changed
+- **The 0.1.0-beta8 kernel contracts (FRZ-01).** `AbstractKernel::configure()` locks its container through `LockableContainerInterface` and throws `ContainerException` when the container does not implement it, instead of skipping the lock (D-076, D-081). **Upgrade:** a container compiled by 0.1.0-beta7 declares `get(): mixed`, which beta8's `get(): object` turns into a fatal declaration error when the artefact loads, before any fallback can run: rebuild it with `container:compile` before deploying (D-074).
+- `ControllerArgumentResolver::resolve()` takes the controller instance (`object`), reads the route's path values as `array<string, string>` and returns the contract's list of values. `ControllerDispatcher` narrows the `_params` attribute to that map and refuses anything else, and refuses an action result that is a resource, open or closed, at the top level or in an array's first level, before any converter sees it. `ControllerResponseConverter::convert()` takes the contract's value union instead of `mixed` (D-103, M-kernel-03). `ControllerArgumentsResolvedEvent::$arguments` carries the same list type, and `ReflectionService::newInstance()` the contract's template (D-154).
+- `WaffleException` implements contracts' `WaffleExceptionInterface`, so every waffle exception sits under the framework's root marker (D-102).
+- `AbstractSystem` no longer implements `System\SystemInterface`, which contracts deleted, and declares `boot()` itself (D-156).
+- `ControllerArgumentResolver`, `DtoHydrator` and `RouteParameterCoercer` throw utils' `ValidationException` (code 422, as before) instead of waffle's deprecated copy (D-101).
 - CI: TruffleHog v3.100.1 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
 - Development dependencies: PHPUnit 12.5.45, psalm 6.21.4, igor-php `^0.11.0` and mago `^1.61`. `phpunit.xml` drops `cacheResult`, the PHPUnit 12.5 default.
 - `igor.json`: `Psr\` is back among the safe namespaces, which igor's own defaults include.

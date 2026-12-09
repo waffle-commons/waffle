@@ -13,6 +13,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use RuntimeException;
 use Waffle\Abstract\AbstractController;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
+use Waffle\Commons\Contracts\Handler\ResponseConverterInterface;
 use Waffle\Commons\Contracts\Handler\ResponseFactoryAwareInterface;
 use Waffle\Handler\ControllerArgumentResolver;
 use Waffle\Handler\ControllerDispatcher;
@@ -414,5 +415,99 @@ class ControllerDispatcherTest extends TestCase
         $d->handle($this->request);
 
         static::assertNull($controller->injected);
+    }
+
+    public function testAnOpenResourceResultIsRefusedBeforeAnyConverter(): void
+    {
+        $stream = fopen('php://memory', 'rb');
+        static::assertIsResource($stream);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('returned a resource (stream), which no response can carry.');
+
+        try {
+            $this->dispatchActionReturning(static fn() => $stream);
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    public function testAClosedResourceResultIsRefusedBeforeAnyConverter(): void
+    {
+        $stream = fopen('php://memory', 'rb');
+        static::assertIsResource($stream);
+        fclose($stream);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('returned a resource (closed), which no response can carry.');
+
+        $this->dispatchActionReturning(static fn() => $stream);
+    }
+
+    public function testAResourceInAnArrayResultIsRefusedBeforeAnyConverter(): void
+    {
+        $stream = fopen('php://memory', 'rb');
+        static::assertIsResource($stream);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('holds a resource (stream) at "file", which is not a value.');
+
+        try {
+            $this->dispatchActionReturning(static fn() => ['file' => $stream]);
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    public function testRouteParametersThatAreNotAMapAreAPipelineError(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Pipeline Error: Invalid route parameters.');
+
+        $this->dispatchActionReturning(static fn(): string => 'unused', params: 'id=42');
+    }
+
+    public function testARouteParameterThatIsNotAStringIsAPipelineError(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Pipeline Error: Invalid route parameter "id".');
+
+        $this->dispatchActionReturning(static fn(): string => 'unused', params: ['id' => 42]);
+    }
+
+    /** Dispatches a controller whose action returns what `$produce` gives, through a converter that never runs. */
+    /** @param array<array-key, int|string>|string $params The `_params` attribute the request carries. */
+    private function dispatchActionReturning(\Closure $produce, array|string $params = []): void
+    {
+        $controller = new class($produce) {
+            public function __construct(
+                private \Closure $produce,
+            ) {}
+
+            public function action()
+            {
+                return ($this->produce)();
+            }
+        };
+
+        $this->request
+            ->method('getAttribute')
+            ->willReturnMap([
+                ['_classname', null, 'C'],
+                ['_method', null, 'action'],
+                ['_params', [], $params],
+            ]);
+        $this->container->method('has')->willReturnCallback(static fn(string $id): bool => $id === 'C');
+        $this->container->method('get')->willReturn($controller);
+
+        $converter = $this->createMock(ResponseConverterInterface::class);
+        $converter->expects($this->never())->method('convert');
+
+        new ControllerDispatcher(
+            $this->container,
+            null,
+            new ControllerArgumentResolver($this->container, new ReflectionService()),
+            $converter,
+        )->handle($this->request);
     }
 }

@@ -7,7 +7,7 @@ namespace Waffle\Handler;
 use ReflectionNamedType;
 use ReflectionType;
 use ReflectionUnionType;
-use Waffle\Exception\ValidationException;
+use Waffle\Commons\Utils\Exception\ValidationException;
 
 /**
  * Validates and casts a route-parameter value against the controller parameter's
@@ -167,7 +167,6 @@ final readonly class RouteParameterCoercer
         return new ValidationException(
             message: sprintf('Route parameter "%s" must be of type %s.', $name, $typeName),
             field: $name,
-            code: 422,
         );
     }
 }

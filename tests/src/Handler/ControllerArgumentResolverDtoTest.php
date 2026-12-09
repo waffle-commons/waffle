@@ -9,7 +9,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
-use Waffle\Exception\ValidationException;
+use Waffle\Commons\Utils\Exception\ValidationException;
 use Waffle\Handler\ControllerArgumentResolver;
 use Waffle\Handler\DtoHydrator;
 use Waffle\Handler\RouteParameterCoercer;

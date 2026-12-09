@@ -29,6 +29,9 @@ use Waffle\Event\TerminateEvent;
  * that throws is logged and swallowed. The response is already emitted, so a
  * throwable escaping here cannot reach the client; it would only stop the
  * terminate dispatch and skip the listeners after this one.
+ *
+ * @deprecated since 0.1.0-beta8: the no-go verdict of 2026-12-05 (SPK-02); a hub-tested design returns in 1.1, until
+ *             then dispatch an explicit event; removed in 1.0.0-RC1
  */
 final readonly class BroadcastFlushListener
 {

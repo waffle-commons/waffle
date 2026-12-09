@@ -39,20 +39,22 @@ final readonly class ControllerResponseConverter implements ResponseConverterInt
     ) {}
 
     /**
+     * @param int|float|string|bool|array<array-key, string|int|float|bool|array|object|null>|object|null $result
+     *
      * @throws JsonException
      */
     #[\Override]
     #[WorkerSafe(
         reason: 'per-call span from the injected tracer, ended in finally; attributes and status go to that span only, nothing survives the call',
     )]
-    public function convert(mixed $result): ResponseInterface
+    public function convert(int|float|string|bool|array|object|null $result): ResponseInterface
     {
         $span = $this->tracer->startSpan('waffle.response.convert', SpanKind::Internal);
 
         try {
-            // The contract hands over whatever the controller returned. Only an object, an array, a string or
-            // null has a conversion strategy: anything else (an int, a float, a bool, a resource, open or
-            // closed) is refused here, so the strategies below take a declared type.
+            // Only an object, an array, a string or null has a conversion strategy: an int, a float or a bool is
+            // refused here, so the strategies below take a declared type. A resource never arrives: the
+            // contract's type leaves it out, and the dispatcher refuses one first.
             if (!is_object($result) && !is_array($result) && !is_string($result) && $result !== null) {
                 throw $this->unconvertible(get_debug_type($result));
             }

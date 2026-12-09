@@ -54,9 +54,6 @@ final readonly class ControllerDispatcher implements RequestHandlerInterface
     {
         $classname = $request->getAttribute(Constant::ATTR_CLASSNAME);
         $method = $request->getAttribute(Constant::ATTR_METHOD);
-        /** @var array $routeParams */
-        $routeParams = $request->getAttribute(Constant::ATTR_PARAMS, []);
-
         if (!$classname || !$method) {
             $attrs = var_export($request->getAttributes(), true);
             throw new RuntimeException('Pipeline Error: No controller defined in request attributes. Did the RoutingMiddleware run? Attributes: '
@@ -77,7 +74,6 @@ final readonly class ControllerDispatcher implements RequestHandlerInterface
             ));
         }
 
-        /** @var object $controller */
         $controller = $this->container->get($classname);
 
         // ARCH-05: inject the PSR-17 factory only into controllers that declare
@@ -104,7 +100,7 @@ final readonly class ControllerDispatcher implements RequestHandlerInterface
 
         // 5. Resolve Arguments (Auto-wiring for Controller Methods) via the
         // injected ArgumentResolverInterface — no in-handler instantiation.
-        $args = $this->argumentResolver->resolve($controller, $method, $request, $routeParams);
+        $args = $this->argumentResolver->resolve($controller, $method, $request, self::routeParams($request));
 
         // 5b. Dispatch ControllerArgumentsResolvedEvent
         if ($this->dispatcher !== null) {
@@ -128,6 +124,19 @@ final readonly class ControllerDispatcher implements RequestHandlerInterface
             return $result;
         }
 
+        // A resource, open or closed, is no value a response can carry: refused before any converter sees it, at
+        // the top level and in an array's first level, the depth the converter's contract types.
+        if (is_array($result)) {
+            $result = UntypedValues::narrow($result, sprintf('The result of "%s::%s"', $controller::class, $method));
+        } elseif ($result !== null && !is_scalar($result) && !is_object($result)) {
+            throw new RuntimeException(sprintf(
+                'Controller Error: Method "%s::%s" returned a %s, which no response can carry.',
+                $controller::class,
+                $method,
+                get_debug_type($result),
+            ));
+        }
+
         if ($this->responseConverter !== null) {
             return $this->responseConverter->convert($result);
         }
@@ -147,9 +156,35 @@ final readonly class ControllerDispatcher implements RequestHandlerInterface
 
         throw new RuntimeException(sprintf(
             'Controller Error: Method "%s::%s" returned "%s", but no conversion strategy matched.',
-            get_class($controller),
+            $controller::class,
             $method,
             get_debug_type($result),
         ));
+    }
+
+    /**
+     * The matched route's path values (`_params`), by parameter name: the router stores strings (D-103).
+     *
+     * @return array<string, string>
+     *
+     * @throws RuntimeException When the attribute is not a map of strings.
+     */
+    private static function routeParams(ServerRequestInterface $request): array
+    {
+        $params = $request->getAttribute(Constant::ATTR_PARAMS, []);
+        if (!is_array($params)) {
+            throw new RuntimeException('Pipeline Error: Invalid route parameters.');
+        }
+
+        $routeParams = [];
+        foreach ($params as $name => $value) {
+            if (!is_string($name) || !is_string($value)) {
+                throw new RuntimeException(sprintf('Pipeline Error: Invalid route parameter "%s".', $name));
+            }
+
+            $routeParams[$name] = $value;
+        }
+
+        return $routeParams;
     }
 }
