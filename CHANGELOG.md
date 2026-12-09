@@ -24,6 +24,9 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - S-A03-04 (LOW, waffle).
 
 ### Fixed
+- `AbstractController::$responseFactory` carries `#[WorkerSafe]`, like its setter. A container now locks
+  on every boot (D-076), and its dev-mode compliance scan (DIAG-02) reads the attribute on a class or a
+  property, never on a method: it refused a controller registered as a shared container instance.
 - A union- or intersection-typed controller parameter resolves (route value coerced to the first builtin member it fits, then the request, a `#[Dto]` or the first member service) instead of failing every request with an `Error` (M-kernel-12).
 - `ControllerDispatcher` no longer registers an unknown controller id in the container at request time; it answers a dispatcher error naming the id (M-kernel-19).
 - `AbstractKernel` reads the application root from `waffle.paths.root` (the `APP_ROOT` constant stays the fallback) and throws `InvalidConfigurationException` when neither is set, instead of an undefined-constant `Error`; it throws its terminal-handler `ContainerException` directly (M-kernel-21).
