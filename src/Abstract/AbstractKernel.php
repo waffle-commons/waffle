@@ -12,6 +12,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Throwable;
 use Waffle\Commons\Contracts\Config\ConfigInterface;
+use Waffle\Commons\Contracts\Config\Exception\InvalidConfigurationExceptionInterface;
 use Waffle\Commons\Contracts\Constant\Constant;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
 use Waffle\Commons\Contracts\Container\LockableContainerInterface;
@@ -175,11 +176,18 @@ abstract class AbstractKernel implements KernelInterface, TerminableInterface
 
     /**
      * {@inheritdoc}
+     *
+     * The environment is the `waffle.env` configuration key, else the `APP_ENV` process
+     * variable, else `prod` (GW-KERNEL-ENV). The template apps fill the key from `APP_ENV`
+     * through the environment registry, so a value from `.env` reaches the kernel as it
+     * reaches the application's factories. The `APP_ENV` fallback stays through 1.x.
+     *
+     * @throws InvalidConfigurationExceptionInterface When `waffle.env` holds a value that is not a string.
      */
     #[\Override]
     #[WorkerSafe(
         scope: 'boot-time',
-        reason: 'one-time APP_ENV read; persists for the worker lifetime, not per request',
+        reason: 'one-time environment read (waffle.env, then APP_ENV); persists for the worker lifetime, not per request',
     )]
     public function boot(): static
     {
@@ -187,11 +195,15 @@ abstract class AbstractKernel implements KernelInterface, TerminableInterface
             return $this;
         }
 
-        // Beta-1 hardening: read APP_ENV from the process environment without
-        // mutating global state (the prior `putenv($appEnv)` was both a latent
-        // bug — missing '=' sentinel — and a worker-mode safety hazard).
-        $envVar = getenv(Constant::APP_ENV);
-        $this->environment = is_string($envVar) && $envVar !== '' ? $envVar : Constant::ENV_PROD;
+        // Beta-1 hardening: read the environment without mutating global state (the
+        // prior `putenv($appEnv)` was both a latent bug — missing '=' sentinel — and a
+        // worker-mode safety hazard).
+        $environment = $this->config->getString(key: 'waffle.env');
+        if ($environment === null || $environment === '') {
+            $envVar = getenv(Constant::APP_ENV);
+            $environment = is_string($envVar) && $envVar !== '' ? $envVar : Constant::ENV_PROD;
+        }
+        $this->environment = $environment;
 
         return $this;
     }

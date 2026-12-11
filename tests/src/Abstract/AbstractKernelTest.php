@@ -18,6 +18,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Waffle\Abstract\AbstractKernel;
 use Waffle\Commons\Contracts\Config\ConfigInterface;
+use Waffle\Commons\Contracts\Config\Exception\InvalidConfigurationExceptionInterface;
 use Waffle\Commons\Contracts\Constant\Constant;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
 use Waffle\Commons\Contracts\Container\LockableContainerInterface;
@@ -26,6 +27,7 @@ use Waffle\Commons\Contracts\Security\SecurityInterface;
 use Waffle\Commons\Contracts\Service\ResettableInterface;
 use Waffle\Core\BaseController;
 use Waffle\Core\System; // Fix: Add missing import
+use Waffle\Exception\InvalidConfigurationException;
 use Waffle\Kernel;
 use WaffleTests\Abstract\Helper\StubServerRequest;
 use WaffleTests\Abstract\Helper\WebKernel;
@@ -289,6 +291,7 @@ class AbstractKernelTest extends TestCase
 {
     private ?WebKernel $kernel = null;
     private ?string $originalAppEnv = null;
+    private string|false $originalProcessAppEnv = false;
     private StubContainer $innerContainer;
 
     private RouterInterface&MockObject $routerMock;
@@ -303,6 +306,7 @@ class AbstractKernelTest extends TestCase
     {
         parent::setUp();
         $this->originalAppEnv = $_ENV[Constant::APP_ENV] ?? 'dev';
+        $this->originalProcessAppEnv = getenv(Constant::APP_ENV);
 
         $this->innerContainer = new StubContainer();
         $this->routerMock = $this->createMock(RouterInterface::class);
@@ -395,6 +399,11 @@ class AbstractKernelTest extends TestCase
         if ($this->originalAppEnv === null) {
             unset($_ENV[Constant::APP_ENV]);
         }
+        putenv(
+            $this->originalProcessAppEnv === false
+                ? Constant::APP_ENV
+                : Constant::APP_ENV . '=' . $this->originalProcessAppEnv,
+        );
         $this->kernel = null;
         parent::tearDown();
     }
@@ -778,25 +787,68 @@ class AbstractKernelTest extends TestCase
         $kernel->handle(new StubServerRequest('GET', '/'));
     }
 
-    public function testBootDefaultsToProdIfAppEnvMissing(): void
+    public function testBootDefaultsToProdWhenNeitherTheKeyNorAppEnvIsSet(): void
     {
         // Beta-1: boot() no longer mutates process env (the prior putenv('prod')
         // sentinel was both a latent bug and a worker-mode hazard). Instead the
-        // kernel's $environment property is set to ENV_PROD when no APP_ENV is
-        // visible to getenv(). We use reflection because $environment is protected.
+        // kernel's $environment property is set to ENV_PROD when neither the
+        // `waffle.env` key nor APP_ENV holds a value. We use reflection because
+        // $environment is protected.
         unset($_ENV[Constant::APP_ENV]);
         putenv(Constant::APP_ENV); // clear from process env too
         if (file_exists(APP_ROOT . '/.env')) {
             unlink(APP_ROOT . '/.env');
         }
 
-        assert($this->kernel !== null);
-        $this->kernel->boot();
+        $kernel = new WebKernel(configDir: $this->testConfigDir, environment: '');
+        $kernel->boot();
 
-        $environment = new \ReflectionClass(\Waffle\Abstract\AbstractKernel::class)
+        $environment = new \ReflectionClass(AbstractKernel::class)
             ->getProperty('environment')
-            ->getValue($this->kernel);
+            ->getValue($kernel);
         static::assertSame(Constant::ENV_PROD, $environment);
+    }
+
+    public function testBootReadsTheWaffleEnvKeyBeforeAppEnv(): void
+    {
+        // GW-KERNEL-ENV: the environment the application configured wins over the
+        // process variable, so the kernel and the application's factories agree.
+        putenv(Constant::APP_ENV . '=' . Constant::ENV_DEV);
+
+        $kernel = new WebKernel(configDir: $this->testConfigDir, environment: 'staging');
+        $kernel->boot();
+
+        $environment = new \ReflectionClass(AbstractKernel::class)
+            ->getProperty('environment')
+            ->getValue($kernel);
+        static::assertSame('staging', $environment);
+    }
+
+    public function testBootFallsBackToAppEnvWhenTheWaffleEnvKeyIsEmpty(): void
+    {
+        putenv(Constant::APP_ENV . '=' . Constant::ENV_DEV);
+
+        $kernel = new WebKernel(configDir: $this->testConfigDir, environment: '');
+        $kernel->boot();
+
+        $environment = new \ReflectionClass(AbstractKernel::class)
+            ->getProperty('environment')
+            ->getValue($kernel);
+        static::assertSame(Constant::ENV_DEV, $environment);
+    }
+
+    public function testBootRefusesAWaffleEnvKeyThatIsNotAString(): void
+    {
+        $config = static::createStub(ConfigInterface::class);
+        $config
+            ->method('getString')
+            ->willThrowException(new InvalidConfigurationException('The value at "waffle.env" is not a string.'));
+        $kernel = new WebKernel(configDir: $this->testConfigDir, environment: Constant::ENV_DEV);
+        $kernel->setConfiguration($config);
+
+        $this->expectException(InvalidConfigurationExceptionInterface::class);
+
+        $kernel->boot();
     }
 
     public function testHandleExceptionReturns404ForRouteNotFound(): void
