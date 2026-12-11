@@ -6,10 +6,10 @@ namespace Waffle\Event;
 
 use Psr\Http\Message\ServerRequestInterface;
 
-final class ControllerArgumentsResolvedEvent
+final readonly class ControllerArgumentsResolvedEvent
 {
     /**
-     * @param array<int, mixed> $arguments
+     * @param list<string|int|float|bool|array<array-key, string|int|float|bool|array|object|null>|object|null> $arguments
      */
     public function __construct(
         public private(set) ServerRequestInterface $request,

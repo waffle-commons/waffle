@@ -9,8 +9,10 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
-use Waffle\Exception\ValidationException;
+use Waffle\Commons\Utils\Exception\ValidationException;
 use Waffle\Handler\ControllerArgumentResolver;
+use Waffle\Handler\DtoHydrator;
+use Waffle\Handler\RouteParameterCoercer;
 use Waffle\Service\ReflectionService;
 use WaffleTests\Helper\Dto\EmptyDto;
 use WaffleTests\Helper\Dto\IntersectionFieldDto;
@@ -23,6 +25,8 @@ use WaffleTests\Helper\Dto\UnionFieldDto;
 use WaffleTests\Helper\Dto\UserRegistrationDto;
 
 #[CoversClass(ControllerArgumentResolver::class)]
+#[CoversClass(RouteParameterCoercer::class)]
+#[CoversClass(DtoHydrator::class)]
 #[AllowMockObjectsWithoutExpectations]
 final class ControllerArgumentResolverDtoTest extends TestCase
 {
@@ -196,8 +200,11 @@ final class ControllerArgumentResolverDtoTest extends TestCase
             // with no field name (DTO author opted out of structured reporting).
             static::assertNull($e->getField());
             static::assertSame(422, $e->getCode());
-            static::assertSame('code must not be empty.', $e->getMessage());
+            // S-A10-04: a plain exception's text may hold an internal detail, so the
+            // client-facing 422 carries a fixed message; the original stays `previous`.
+            static::assertSame('The payload is invalid.', $e->getMessage());
             static::assertInstanceOf(\InvalidArgumentException::class, $e->getPrevious());
+            static::assertSame('code must not be empty.', $e->getPrevious()->getMessage());
         }
     }
 

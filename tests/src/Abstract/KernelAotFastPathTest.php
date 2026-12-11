@@ -26,10 +26,12 @@ use WaffleTests\Helper\RecordingLogger;
  * logs a warning and keeps the reflection container.
  */
 #[CoversClass(AbstractKernel::class)]
+#[CoversClass(\Waffle\Factory\DefaultTerminalHandlerFactory::class)]
 #[AllowMockObjectsWithoutExpectations]
 final class KernelAotFastPathTest extends TestCase
 {
     private ?string $previousFlag = null;
+    private ?string $previousEnv = null;
     private string $artifactPath = '';
 
     #[\Override]
@@ -38,6 +40,10 @@ final class KernelAotFastPathTest extends TestCase
         parent::setUp();
         $flag = getenv(CompiledContainerLoader::ENV_FLAG);
         $this->previousFlag = $flag === false ? null : $flag;
+        $env = getenv('APP_ENV');
+        $this->previousEnv = $env === false ? null : $env;
+        // The test environment loads a writable artifact; production refuses one (S-A08-02).
+        putenv('APP_ENV=test');
         $this->artifactPath = APP_ROOT . '/' . CompiledContainerLoader::DEFAULT_ARTIFACT;
     }
 
@@ -50,28 +56,45 @@ final class KernelAotFastPathTest extends TestCase
             putenv(CompiledContainerLoader::ENV_FLAG . '=' . $this->previousFlag);
         }
 
+        if ($this->previousEnv === null) {
+            putenv('APP_ENV');
+        } else {
+            putenv('APP_ENV=' . $this->previousEnv);
+        }
+
         if (is_file($this->artifactPath)) {
             @unlink($this->artifactPath);
         }
         parent::tearDown();
     }
 
-    private function makeConfig(): ConfigInterface
+    private function makeConfig(?string $artifact = null): ConfigInterface
     {
         /** @var ConfigInterface&MockObject $config */
         $config = $this->createMock(ConfigInterface::class);
-        $config->method('getString')->willReturn(null);
+        $config->method('getString')->willReturnCallback(static fn(string $key): ?string => $key
+            === 'waffle.paths.compiled_container'
+                ? $artifact
+                : null);
 
         return $config;
     }
 
-    private function makeKernel(ContainerInterface $container, RecordingLogger $logger): Kernel
-    {
+    private function makeKernel(
+        ContainerInterface $container,
+        RecordingLogger $logger,
+        ?ConfigInterface $config = null,
+    ): Kernel {
         /** @var SecurityInterface&MockObject $security */
         $security = $this->createMock(SecurityInterface::class);
 
-        return new class($this->makeConfig(), $container, $security, new FakeMiddlewareStack(), $logger) extends
-            Kernel {
+        return new class(
+            $config ?? $this->makeConfig(),
+            $container,
+            $security,
+            new FakeMiddlewareStack(),
+            $logger,
+        ) extends Kernel {
             public function exposeContainer(): ContainerInterface
             {
                 return $this->container;
@@ -103,13 +126,13 @@ final class KernelAotFastPathTest extends TestCase
                     ) {}
 
                     #[\\Override]
-                    public function get(string \$id): mixed { return \$this->runtime->get(\$id); }
+                    public function get(string \$id): object { return \$this->runtime->get(\$id); }
 
                     #[\\Override]
                     public function has(string \$id): bool { return \$this->runtime->has(\$id); }
 
                     #[\\Override]
-                    public function set(string \$id, object|callable|string \$concrete): void { \$this->runtime->set(\$id, \$concrete); }
+                    public function set(string \$id, object|string \$concrete): void { \$this->runtime->set(\$id, \$concrete); }
 
                     #[\\Override]
                     public function reset(): void { \$this->runtime->reset(); }
@@ -130,7 +153,7 @@ final class KernelAotFastPathTest extends TestCase
 
         $logger = new RecordingLogger();
         $kernel = $this->makeKernel($runtime, $logger);
-        $kernel->configure();
+        $kernel->boot()->configure();
 
         $container = $kernel->exposeContainer();
         static::assertInstanceOf(CompiledContainerInterface::class, $container);
@@ -148,7 +171,7 @@ final class KernelAotFastPathTest extends TestCase
         $runtime = new MockContainer();
         $logger = new RecordingLogger();
         $kernel = $this->makeKernel($runtime, $logger);
-        $kernel->configure();
+        $kernel->boot()->configure();
 
         $container = $kernel->exposeContainer();
         // No artifact → the kernel keeps the reflection (runtime) container.
@@ -165,10 +188,46 @@ final class KernelAotFastPathTest extends TestCase
         $runtime = new MockContainer();
         $logger = new RecordingLogger();
         $kernel = $this->makeKernel($runtime, $logger);
-        $kernel->configure();
+        $kernel->boot()->configure();
 
         static::assertSame($runtime, $kernel->exposeContainer());
         static::assertSame([], $logger->records, 'no warning on the default (non-AOT) path');
+    }
+
+    public function testProductionRefusesAnArtifactTheWorkerCanWrite(): void
+    {
+        // S-A08-02: outside dev/test the kernel loads only a write-protected
+        // artifact; a writable one is never included and the reflection container stays.
+        putenv('APP_ENV=prod');
+        putenv(CompiledContainerLoader::ENV_FLAG . '=1');
+        $this->writeValidArtifact();
+
+        $runtime = new MockContainer();
+        $logger = new RecordingLogger();
+        $kernel = $this->makeKernel($runtime, $logger);
+        $kernel->boot()->configure();
+
+        static::assertSame($runtime, $kernel->exposeContainer());
+        static::assertStringContainsString('writable by the worker', $logger->records[0]['message'] ?? '');
+    }
+
+    public function testConfiguredArtifactPathIsUsed(): void
+    {
+        putenv(CompiledContainerLoader::ENV_FLAG . '=1');
+        $absolute = APP_ROOT . '/var/cache/elsewhere/Compiled.php';
+
+        $logger = new RecordingLogger();
+        $kernel = $this->makeKernel(new MockContainer(), $logger, $this->makeConfig($absolute));
+        $kernel->boot()->configure();
+        static::assertSame($absolute, $logger->records[0]['context']['artifact'] ?? null);
+
+        $relativeLogger = new RecordingLogger();
+        $relative = $this->makeKernel(new MockContainer(), $relativeLogger, $this->makeConfig('build/Compiled.php'));
+        $relative->boot()->configure();
+        static::assertSame(
+            APP_ROOT . DIRECTORY_SEPARATOR . 'build/Compiled.php',
+            $relativeLogger->records[0]['context']['artifact'] ?? null,
+        );
     }
 
     /**
@@ -224,7 +283,7 @@ final class KernelAotFastPathTest extends TestCase
         };
 
         $kernel = $this->makeKernel($runtime, new RecordingLogger());
-        $kernel->configure();
+        $kernel->boot()->configure();
 
         // Compiled container is in the path...
         static::assertInstanceOf(CompiledContainerInterface::class, $kernel->exposeContainer());

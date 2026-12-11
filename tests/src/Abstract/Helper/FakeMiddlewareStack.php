@@ -45,8 +45,9 @@ class FakeMiddlewareStack implements MiddlewareStackInterface
             ) {}
 
             #[\Override]
-            public function handle(\Psr\Http\Message\ServerRequestInterface $request): \Psr\Http\Message\ResponseInterface
-            {
+            public function handle(
+                \Psr\Http\Message\ServerRequestInterface $request,
+            ): \Psr\Http\Message\ResponseInterface {
                 if ($this->middlewares === []) {
                     return $this->fallbackHandler->handle($request);
                 }

@@ -39,17 +39,26 @@ final readonly class ControllerResponseConverter implements ResponseConverterInt
     ) {}
 
     /**
+     * @param int|float|string|bool|array<array-key, string|int|float|bool|array|object|null>|object|null $result
+     *
      * @throws JsonException
      */
     #[\Override]
     #[WorkerSafe(
         reason: 'per-call span from the injected tracer, ended in finally; attributes and status go to that span only, nothing survives the call',
     )]
-    public function convert(mixed $result): ResponseInterface
+    public function convert(int|float|string|bool|array|object|null $result): ResponseInterface
     {
         $span = $this->tracer->startSpan('waffle.response.convert', SpanKind::Internal);
 
         try {
+            // Only an object, an array, a string or null has a conversion strategy: an int, a float or a bool is
+            // refused here, so the strategies below take a declared type. A resource never arrives: the
+            // contract's type leaves it out, and the dispatcher refuses one first.
+            if (!is_object($result) && !is_array($result) && !is_string($result) && $result !== null) {
+                throw $this->unconvertible(get_debug_type($result));
+            }
+
             $response = $this->convertResult($result);
             $span->setAttribute('http.response.status_code', $response->getStatusCode());
 
@@ -60,9 +69,12 @@ final readonly class ControllerResponseConverter implements ResponseConverterInt
     }
 
     /**
+     * The conversion strategies, for a value {@see convert()} let through. An array is encoded as it stands, so
+     * `json_encode()`, not a declared element type, decides what its elements may be.
+     *
      * @throws JsonException
      */
-    private function convertResult(mixed $result): ResponseInterface
+    private function convertResult(array|object|string|null $result): ResponseInterface
     {
         if ($result instanceof ResponseInterface) {
             return $result;
@@ -100,9 +112,17 @@ final readonly class ControllerResponseConverter implements ResponseConverterInt
             return $this->htmlResponse(htmlspecialchars($result, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
         }
 
-        throw new RuntimeException(sprintf(
+        throw $this->unconvertible(get_debug_type($result));
+    }
+
+    /**
+     * The error for a controller return that no strategy converts, named by its debug type.
+     */
+    private function unconvertible(string $type): RuntimeException
+    {
+        return new RuntimeException(sprintf(
             'Controller Error: Returned "%s", but no conversion strategy matched.',
-            get_debug_type($result),
+            $type,
         ));
     }
 

@@ -18,17 +18,21 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Waffle\Abstract\AbstractKernel;
 use Waffle\Commons\Contracts\Config\ConfigInterface;
+use Waffle\Commons\Contracts\Config\Exception\InvalidConfigurationExceptionInterface;
 use Waffle\Commons\Contracts\Constant\Constant;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
+use Waffle\Commons\Contracts\Container\LockableContainerInterface;
 use Waffle\Commons\Contracts\Routing\RouterInterface;
 use Waffle\Commons\Contracts\Security\SecurityInterface;
 use Waffle\Commons\Contracts\Service\ResettableInterface;
 use Waffle\Core\BaseController;
 use Waffle\Core\System; // Fix: Add missing import
+use Waffle\Exception\InvalidConfigurationException;
 use Waffle\Kernel;
 use WaffleTests\Abstract\Helper\StubServerRequest;
 use WaffleTests\Abstract\Helper\WebKernel;
 use WaffleTests\AbstractTestCase as TestCase;
+use WaffleTests\Helper\MissingEntryException;
 
 // --- Local Stubs to ensure stable behavior ---
 
@@ -226,15 +230,21 @@ if (!class_exists('Waffle\Commons\Http\Response')) {
     eval('namespace Waffle\Commons\Http; class Response extends \WaffleTests\Abstract\StubResponse {}');
 }
 
-class StubContainer implements ContainerInterface, PsrContainerInterface
+class StubContainer implements LockableContainerInterface, PsrContainerInterface
 {
+    /** @var array<string, object|string> */
     public array $services = [];
 
     #[\Override]
-    public function get(string $id): mixed
+    public function get(string $id): object
     {
-        return $this->services[$id] ?? null;
+        $service = $this->services[$id] ?? null;
+
+        return is_object($service) ? $service : throw new MissingEntryException(sprintf('No object for "%s".', $id));
     }
+
+    #[\Override]
+    public function lock(): void {}
 
     #[\Override]
     public function has(string $id): bool
@@ -243,7 +253,7 @@ class StubContainer implements ContainerInterface, PsrContainerInterface
     }
 
     #[\Override]
-    public function set(string $id, mixed $concrete): void
+    public function set(string $id, object|string $concrete): void
     {
         // CRITICAL FIX: Prevent ContainerFactory from overwriting our pre-configured objects
         // with class name strings found during scanning.
@@ -275,11 +285,13 @@ class ArgumentController extends BaseController
  * Concrete implementation for testing AbstractKernel logic.
  */
 #[CoversClass(AbstractKernel::class)]
+#[CoversClass(\Waffle\Factory\DefaultTerminalHandlerFactory::class)]
 #[AllowMockObjectsWithoutExpectations] // Add attribute
 class AbstractKernelTest extends TestCase
 {
     private ?WebKernel $kernel = null;
     private ?string $originalAppEnv = null;
+    private string|false $originalProcessAppEnv = false;
     private StubContainer $innerContainer;
 
     private RouterInterface&MockObject $routerMock;
@@ -294,6 +306,7 @@ class AbstractKernelTest extends TestCase
     {
         parent::setUp();
         $this->originalAppEnv = $_ENV[Constant::APP_ENV] ?? 'dev';
+        $this->originalProcessAppEnv = getenv(Constant::APP_ENV);
 
         $this->innerContainer = new StubContainer();
         $this->routerMock = $this->createMock(RouterInterface::class);
@@ -320,7 +333,7 @@ class AbstractKernelTest extends TestCase
             ): ResponseInterface {
                 try {
                     return $handler->handle($request);
-                } catch (\Waffle\Exception\RouteNotFoundException $e) {
+                } catch (\Waffle\Commons\Contracts\Routing\Exception\RouteNotFoundExceptionInterface $e) {
                     $response = $this->responseFactory->createResponse(404);
                     $response
                         ->getBody()
@@ -364,9 +377,9 @@ class AbstractKernelTest extends TestCase
                 $request = $request
                     ->withAttribute('_classname', $match->className)
                     ->withAttribute('_method', $match->method)
-                    ->withAttribute('_arguments', $match->arguments)
-                    ->withAttribute('_path', $match->path)
-                    ->withAttribute('_name', $match->name)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_ARGUMENTS, $match->arguments)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_PATH, $match->path)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_NAME, $match->name)
                     ->withAttribute('_params', $match->params);
 
                 return $handler->handle($request);
@@ -386,6 +399,11 @@ class AbstractKernelTest extends TestCase
         if ($this->originalAppEnv === null) {
             unset($_ENV[Constant::APP_ENV]);
         }
+        putenv(
+            $this->originalProcessAppEnv === false
+                ? Constant::APP_ENV
+                : Constant::APP_ENV . '=' . $this->originalProcessAppEnv,
+        );
         $this->kernel = null;
         parent::tearDown();
     }
@@ -418,7 +436,7 @@ class AbstractKernelTest extends TestCase
 
     public function testResetDelegatesToTheContainer(): void
     {
-        $container = $this->createMock(ContainerInterface::class);
+        $container = $this->createMock(LockableContainerInterface::class);
         $container->expects(static::once())->method('reset');
 
         $kernel = new WebKernel(configDir: $this->testConfigDir, environment: 'dev', container: $container);
@@ -427,7 +445,7 @@ class AbstractKernelTest extends TestCase
 
     public function testResetAlsoDrainsAResettableLogger(): void
     {
-        $container = $this->createMock(ContainerInterface::class);
+        $container = $this->createMock(LockableContainerInterface::class);
         $container->expects(static::once())->method('reset');
 
         // A buffered logger that opts into ResettableInterface must be drained on
@@ -451,6 +469,90 @@ class AbstractKernelTest extends TestCase
         $kernel->reset();
 
         static::assertTrue($logger->wasReset, 'A ResettableInterface logger must be drained on kernel reset.');
+    }
+
+    public function testAThrowingContainerResetStillDrainsTheLoggerAndIsRethrown(): void
+    {
+        // S-W1-02: a throwing container reset must not skip the logger drain (its
+        // buffered entries would bleed into the next request on a resident worker).
+        $failure = new \RuntimeException('container reset failed');
+        $container = $this->createStub(ContainerInterface::class);
+        $container->method('reset')->willThrowException($failure);
+
+        $logger = new class extends NullLogger implements ResettableInterface {
+            public int $resets = 0;
+
+            #[\Override]
+            public function reset(): void
+            {
+                $this->resets++;
+            }
+        };
+
+        $kernel = new WebKernel(
+            configDir: $this->testConfigDir,
+            environment: 'dev',
+            container: $container,
+            logger: $logger,
+        );
+
+        $caught = null;
+        try {
+            $kernel->reset();
+        } catch (\RuntimeException $exception) {
+            $caught = $exception;
+        }
+
+        static::assertSame($failure, $caught, 'reset() must rethrow the container failure.');
+        static::assertSame(1, $logger->resets, 'The logger must be drained even when the container reset throws.');
+    }
+
+    public function testTheFirstResetFailureWinsWhenTheLoggerAlsoThrows(): void
+    {
+        $first = new \RuntimeException('container reset failed');
+        $container = $this->createStub(ContainerInterface::class);
+        $container->method('reset')->willThrowException($first);
+
+        $logger = new class extends NullLogger implements ResettableInterface {
+            #[\Override]
+            public function reset(): void
+            {
+                throw new \LogicException('logger reset failed');
+            }
+        };
+
+        $kernel = new WebKernel(
+            configDir: $this->testConfigDir,
+            environment: 'dev',
+            container: $container,
+            logger: $logger,
+        );
+
+        $this->expectExceptionObject($first);
+        $kernel->reset();
+    }
+
+    public function testALoggerResetFailureAloneIsRethrown(): void
+    {
+        $container = $this->createStub(ContainerInterface::class);
+        $logger = new class extends NullLogger implements ResettableInterface {
+            #[\Override]
+            public function reset(): void
+            {
+                throw new \LogicException('logger reset failed');
+            }
+        };
+
+        $kernel = new WebKernel(
+            configDir: $this->testConfigDir,
+            environment: 'dev',
+            container: $container,
+            logger: $logger,
+        );
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('logger reset failed');
+        $kernel->reset();
     }
 
     public function testBootIsIdempotentOnceBooted(): void
@@ -668,7 +770,7 @@ class AbstractKernelTest extends TestCase
         $config = $this->createMock(ConfigInterface::class);
         $config->method('getString')->willReturn(null);
 
-        $container = $this->createMock(ContainerInterface::class);
+        $container = $this->createMock(LockableContainerInterface::class);
         $container->method('has')->willReturn(true);
         $container->method('get')->willReturn(new \stdClass());
 
@@ -685,25 +787,68 @@ class AbstractKernelTest extends TestCase
         $kernel->handle(new StubServerRequest('GET', '/'));
     }
 
-    public function testBootDefaultsToProdIfAppEnvMissing(): void
+    public function testBootDefaultsToProdWhenNeitherTheKeyNorAppEnvIsSet(): void
     {
         // Beta-1: boot() no longer mutates process env (the prior putenv('prod')
         // sentinel was both a latent bug and a worker-mode hazard). Instead the
-        // kernel's $environment property is set to ENV_PROD when no APP_ENV is
-        // visible to getenv(). We use reflection because $environment is protected.
+        // kernel's $environment property is set to ENV_PROD when neither the
+        // `waffle.env` key nor APP_ENV holds a value. We use reflection because
+        // $environment is protected.
         unset($_ENV[Constant::APP_ENV]);
         putenv(Constant::APP_ENV); // clear from process env too
         if (file_exists(APP_ROOT . '/.env')) {
             unlink(APP_ROOT . '/.env');
         }
 
-        assert($this->kernel !== null);
-        $this->kernel->boot();
+        $kernel = new WebKernel(configDir: $this->testConfigDir, environment: '');
+        $kernel->boot();
 
-        $environment = new \ReflectionClass(\Waffle\Abstract\AbstractKernel::class)
+        $environment = new \ReflectionClass(AbstractKernel::class)
             ->getProperty('environment')
-            ->getValue($this->kernel);
+            ->getValue($kernel);
         static::assertSame(Constant::ENV_PROD, $environment);
+    }
+
+    public function testBootReadsTheWaffleEnvKeyBeforeAppEnv(): void
+    {
+        // GW-KERNEL-ENV: the environment the application configured wins over the
+        // process variable, so the kernel and the application's factories agree.
+        putenv(Constant::APP_ENV . '=' . Constant::ENV_DEV);
+
+        $kernel = new WebKernel(configDir: $this->testConfigDir, environment: 'staging');
+        $kernel->boot();
+
+        $environment = new \ReflectionClass(AbstractKernel::class)
+            ->getProperty('environment')
+            ->getValue($kernel);
+        static::assertSame('staging', $environment);
+    }
+
+    public function testBootFallsBackToAppEnvWhenTheWaffleEnvKeyIsEmpty(): void
+    {
+        putenv(Constant::APP_ENV . '=' . Constant::ENV_DEV);
+
+        $kernel = new WebKernel(configDir: $this->testConfigDir, environment: '');
+        $kernel->boot();
+
+        $environment = new \ReflectionClass(AbstractKernel::class)
+            ->getProperty('environment')
+            ->getValue($kernel);
+        static::assertSame(Constant::ENV_DEV, $environment);
+    }
+
+    public function testBootRefusesAWaffleEnvKeyThatIsNotAString(): void
+    {
+        $config = static::createStub(ConfigInterface::class);
+        $config
+            ->method('getString')
+            ->willThrowException(new InvalidConfigurationException('The value at "waffle.env" is not a string.'));
+        $kernel = new WebKernel(configDir: $this->testConfigDir, environment: Constant::ENV_DEV);
+        $kernel->setConfiguration($config);
+
+        $this->expectException(InvalidConfigurationExceptionInterface::class);
+
+        $kernel->boot();
     }
 
     public function testHandleExceptionReturns404ForRouteNotFound(): void
@@ -724,7 +869,9 @@ class AbstractKernelTest extends TestCase
         $this->innerContainer->services[ResponseFactoryInterface::class] = $this->responseFactoryMock;
 
         // Configure Router to throw RouteNotFoundException
-        $this->routerMock->method('matchRequest')->willThrowException(new \Waffle\Exception\RouteNotFoundException());
+        $this->routerMock
+            ->method('matchRequest')
+            ->willThrowException(new \Waffle\Commons\Contracts\Routing\Exception\RouteNotFoundException());
 
         $response = $this->kernel->handle($requestMock);
 
@@ -1016,9 +1163,9 @@ class AbstractKernelTest extends TestCase
                 $request = $request
                     ->withAttribute('_classname', $match->className)
                     ->withAttribute('_method', $match->method)
-                    ->withAttribute('_arguments', $match->arguments)
-                    ->withAttribute('_path', $match->path)
-                    ->withAttribute('_name', $match->name)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_ARGUMENTS, $match->arguments)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_PATH, $match->path)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_NAME, $match->name)
                     ->withAttribute('_params', $match->params);
                 return $handler->handle($request);
             }
@@ -1102,9 +1249,9 @@ class AbstractKernelTest extends TestCase
                 $request = $request
                     ->withAttribute('_classname', $match->className)
                     ->withAttribute('_method', $match->method)
-                    ->withAttribute('_arguments', $match->arguments)
-                    ->withAttribute('_path', $match->path)
-                    ->withAttribute('_name', $match->name)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_ARGUMENTS, $match->arguments)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_PATH, $match->path)
+                    ->withAttribute(\Waffle\Commons\Contracts\Constant\Constant::ATTR_NAME, $match->name)
                     ->withAttribute('_params', $match->params);
                 return $handler->handle($request);
             }

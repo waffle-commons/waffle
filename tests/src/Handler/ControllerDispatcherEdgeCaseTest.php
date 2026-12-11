@@ -12,6 +12,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\StreamInterface;
 use Waffle\Abstract\AbstractController;
+use Waffle\Commons\Contracts\Constant\Constant;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
 use Waffle\Handler\ControllerArgumentResolver;
 use Waffle\Handler\ControllerDispatcher;
@@ -52,6 +53,44 @@ class ControllerDispatcherEdgeCaseTest extends TestCase
         $result = $dispatcher->handle($request);
 
         static::assertSame($responseMock, $result);
+    }
+
+    /**
+     * M-kernel-18: the dispatcher reads the keys the routing middleware writes, through the contracts constants,
+     * and those keys keep their public names.
+     */
+    public function testHandleReadsControllerAttributesThroughContractsConstants(): void
+    {
+        static::assertSame('_classname', Constant::ATTR_CLASSNAME);
+        static::assertSame('_method', Constant::ATTR_METHOD);
+
+        $responseMock = $this->createMock(ResponseInterface::class);
+        $controller = new class($responseMock) {
+            public function __construct(
+                private ResponseInterface $response,
+            ) {}
+
+            public function show(): ResponseInterface
+            {
+                return $this->response;
+            }
+        };
+
+        $container = $this->createMock(ContainerInterface::class);
+        $container->method('has')->willReturn(true);
+        $container->method('get')->willReturn($controller);
+
+        $dispatcher = new ControllerDispatcher(
+            $container,
+            null,
+            new ControllerArgumentResolver($container, new ReflectionService()),
+        );
+
+        $request = new StubServerRequest('GET', '/')
+            ->withAttribute(Constant::ATTR_CLASSNAME, 'TestController')
+            ->withAttribute(Constant::ATTR_METHOD, 'show');
+
+        static::assertSame($responseMock, $dispatcher->handle($request));
     }
 
     public function testHandleConvertsStringResponse(): void

@@ -95,7 +95,7 @@ final class CompiledContainerLoaderTest extends TestCase
                 ) {}
 
                 #[\\Override]
-                public function get(string \$id): mixed
+                public function get(string \$id): object
                 {
                     return \$this->runtime->get(\$id);
                 }
@@ -107,7 +107,7 @@ final class CompiledContainerLoaderTest extends TestCase
                 }
 
                 #[\\Override]
-                public function set(string \$id, object|callable|string \$concrete): void
+                public function set(string \$id, object|string \$concrete): void
                 {
                     \$this->runtime->set(\$id, \$concrete);
                 }
@@ -186,6 +186,59 @@ final class CompiledContainerLoaderTest extends TestCase
             CompiledContainerLoader::REBUILD_COMMAND,
             $logger->records[0]['context']['rebuild_command'] ?? null,
         );
+    }
+
+    public function testWriteProtectionRefusesAnArtifactTheWorkerCanWrite(): void
+    {
+        // S-A08-02: a file-write primitive in the worker must not become code
+        // execution at the next boot, so a protected load refuses an artifact the
+        // process can write (the file or its directory) WITHOUT including it.
+        $this->enable();
+        $runtime = new MockContainer();
+        $logger = new RecordingLogger();
+
+        $fqcn = $this->writeValidArtifact();
+        $file = end($this->artifacts);
+        static::assertIsString($file);
+
+        $loader = new CompiledContainerLoader(
+            artifactPath: $file,
+            compiledClass: $fqcn,
+            logger: $logger,
+            requireWriteProtected: true,
+        );
+
+        static::assertSame($runtime, $loader->load($runtime));
+        static::assertFalse(class_exists($fqcn, false), 'a refused artifact is never included');
+        static::assertCount(1, $logger->records);
+        static::assertStringContainsString('writable by the worker', $logger->records[0]['message']);
+    }
+
+    public function testWriteProtectionLoadsAnArtifactTheWorkerCannotWrite(): void
+    {
+        $this->enable();
+        $runtime = new MockContainer();
+
+        $fqcn = $this->writeValidArtifact();
+        $file = end($this->artifacts);
+        static::assertIsString($file);
+        chmod($file, 0o444);
+        chmod($this->tempDir, 0o555);
+        clearstatcache();
+
+        try {
+            $loader = new CompiledContainerLoader(
+                artifactPath: $file,
+                compiledClass: $fqcn,
+                logger: new RecordingLogger(),
+                requireWriteProtected: true,
+            );
+
+            static::assertInstanceOf(CompiledContainerInterface::class, $loader->load($runtime));
+        } finally {
+            chmod($this->tempDir, 0o755);
+            chmod($file, 0o644);
+        }
     }
 
     public function testEnabledWithMissingArtifactFallsBackAndWarns(): void
@@ -274,13 +327,13 @@ final class CompiledContainerLoaderTest extends TestCase
                 }
 
                 #[\\Override]
-                public function get(string \$id): mixed { return null; }
+                public function get(string \$id): object { throw new \\RuntimeException('No entry.'); }
 
                 #[\\Override]
                 public function has(string \$id): bool { return false; }
 
                 #[\\Override]
-                public function set(string \$id, object|callable|string \$concrete): void {}
+                public function set(string \$id, object|string \$concrete): void {}
 
                 #[\\Override]
                 public function reset(): void {}

@@ -17,17 +17,20 @@ use Psr\Http\Message\UriInterface;
 use ReflectionClass;
 use Waffle\Abstract\AbstractKernel;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
+use Waffle\Commons\Contracts\Container\LockableContainerInterface;
 use Waffle\Handler\ControllerArgumentResolver;
 use Waffle\Handler\ControllerDispatcher;
 use Waffle\Router\Router;
 use Waffle\Service\ReflectionService;
 use WaffleTests\Abstract\Helper\StubServerRequest;
 use WaffleTests\Abstract\Helper\WebKernel;
+use WaffleTests\Helper\MissingEntryException;
 
 /**
  * Targets specific logic branches in AbstractKernel not covered by the main test.
  */
 #[CoversClass(AbstractKernel::class)]
+#[CoversClass(\Waffle\Factory\DefaultTerminalHandlerFactory::class)]
 #[AllowMockObjectsWithoutExpectations]
 class AbstractKernelEdgeCaseTest extends TestCase
 {
@@ -425,8 +428,8 @@ class AbstractKernelEdgeCaseTest extends TestCase
         // resolveOrDefault(): a container.has() returning true for the interface
         // but get() yielding the WRONG type must NOT be used — the kernel builds
         // and binds its own default instead (lines guarding test-double doubles).
-        $container = new class implements ContainerInterface {
-            /** @var array<string, mixed> */
+        $container = new class implements LockableContainerInterface {
+            /** @var array<string, object|string> */
             public array $services = [];
 
             // While true, claim to have ReflectionServiceInterface but return the
@@ -434,7 +437,7 @@ class AbstractKernelEdgeCaseTest extends TestCase
             public bool $forceWrongType = true;
 
             #[\Override]
-            public function get(string $id): mixed
+            public function get(string $id): object
             {
                 if (
                     $this->forceWrongType
@@ -443,8 +446,15 @@ class AbstractKernelEdgeCaseTest extends TestCase
                     return new \stdClass();
                 }
 
-                return $this->services[$id] ?? null;
+                $service = $this->services[$id] ?? null;
+
+                return is_object($service)
+                    ? $service
+                    : throw new MissingEntryException(sprintf('No object for "%s".', $id));
             }
+
+            #[\Override]
+            public function lock(): void {}
 
             #[\Override]
             public function has(string $id): bool
@@ -460,7 +470,7 @@ class AbstractKernelEdgeCaseTest extends TestCase
             }
 
             #[\Override]
-            public function set(string $id, mixed $concrete): void
+            public function set(string $id, object|string $concrete): void
             {
                 $this->services[$id] = $concrete;
             }
@@ -497,15 +507,18 @@ class AbstractKernelEdgeCaseTest extends TestCase
         // argument resolver that configure() wires.
         $dto = new \WaffleTests\Helper\Dto\UserRegistrationDto('ada@example.com', 36);
         $serializer = new \WaffleTests\Helper\RecordingSerializer($dto);
-        $container = new class implements ContainerInterface {
+        $container = new class implements LockableContainerInterface {
             /** @var array<string, object> */
             public array $services = [];
 
             #[\Override]
-            public function get(string $id): ?object
+            public function get(string $id): object
             {
-                return $this->services[$id] ?? null;
+                return $this->services[$id] ?? throw new MissingEntryException(sprintf('No object for "%s".', $id));
             }
+
+            #[\Override]
+            public function lock(): void {}
 
             #[\Override]
             public function has(string $id): bool
@@ -514,7 +527,7 @@ class AbstractKernelEdgeCaseTest extends TestCase
             }
 
             #[\Override]
-            public function set(string $id, object|callable|string $concrete): void
+            public function set(string $id, object|string $concrete): void
             {
                 if (is_object($concrete)) {
                     $this->services[$id] = $concrete;

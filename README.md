@@ -44,7 +44,7 @@ composer require waffle-commons/waffle
 | `Waffle\Abstract\AbstractController` | Convenient base for app controllers; provides PSR-7 helper accessors. |
 | `Waffle\Abstract\AbstractSystem` | Internal lifecycle binder used by `Waffle\Core\System`. |
 | `Waffle\Core\System` | Boots the security / container linkage once the kernel reaches `configure()`. |
-| `Waffle\Core\BaseController` | Default `BaseControllerInterface` implementation. |
+| `Waffle\Core\BaseController` | Default `BaseControllerInterface` implementation. The interface is deprecated since 0.1.0-beta8 and removed in 1.0.0-RC1 (D-080): extend `AbstractController`, which keeps implementing it until then. |
 | `Waffle\Handler\ControllerDispatcher` | Terminal PSR-15 handler that the middleware stack falls through to. Calls the controller method resolved from `_controller` and `_route_params`. |
 | `Waffle\Handler\ControllerArgumentResolver` | Hydrates controller parameters, including `#[Dto]`-tagged DTOs from the parsed body. |
 | `Waffle\Handler\ControllerResponseConverter` | Converts a controller's scalar / array return into a PSR-7 `ResponseInterface`. |

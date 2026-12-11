@@ -9,6 +9,7 @@ use Waffle\Exception\RouteNotFoundException;
 use Waffle\Exception\WaffleException;
 use WaffleTests\AbstractTestCase as TestCase;
 
+/** @deprecated since 0.1.0-beta8: tests a deprecated symbol (B15); removed with it in 1.0.0-RC1 */
 #[CoversClass(RouteNotFoundException::class)]
 final class RouteNotFoundExceptionTest extends TestCase
 {

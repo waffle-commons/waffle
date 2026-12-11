@@ -9,6 +9,7 @@ use Waffle\Commons\Contracts\Reactive\MutationRecord;
 use Waffle\Reactive\Sse\SseBroadcastTransport;
 use WaffleTests\AbstractTestCase as TestCase;
 
+/** @deprecated since 0.1.0-beta8: tests a deprecated symbol (B15); removed with it in 1.0.0-RC1 */
 #[CoversClass(SseBroadcastTransport::class)]
 final class SseBroadcastTransportTest extends TestCase
 {
