@@ -18,7 +18,7 @@ The application kernel. Orchestrates request handling against the PSR-15 middlew
 
 When the application registers a `Contracts\Serializer\DtoSerializerInterface` (`waffle-commons/serializer`), the kernel uses it at the HTTP boundary:
 
-- `ControllerArgumentResolver` hydrates a `#[Dto]` parameter through it: from the parsed body when the request factory parsed one, otherwise from the raw body, decoded within the serializer's limits. PUT and PATCH bodies, which the request factory leaves unparsed, now hydrate DTOs too.
+- `ControllerArgumentResolver` hydrates a `#[Dto]` parameter through it: from the parsed body when the request factory parsed one, otherwise from the raw body, decoded within the serializer's limits. PUT and PATCH bodies, which the request factory leaves unparsed, now hydrate DTOs too. Without a serializer, a posted JSON body that is malformed or past the request factory's limits answers `400` or `413` (`Exception\UndecodedBodyException`).
 - `ControllerResponseConverter` writes a returned `#[Dto]` as a `200` JSON response, the shape the OpenAPI document describes.
 - `ControllerDispatcher` takes the serializer by constructor and hands it to its default converter; `AbstractKernel`'s default wiring passes the registered serializer to the resolver and the dispatcher.
 

@@ -14,6 +14,8 @@ use Waffle\Commons\Contracts\Exception\Validation\ValidationExceptionInterface;
 use Waffle\Commons\Contracts\Serializer\DtoSerializerInterface;
 use Waffle\Commons\Contracts\Service\ReflectionServiceInterface;
 use Waffle\Commons\Utils\Exception\ValidationException;
+use Waffle\Commons\Utils\Http\RequestBodyError;
+use Waffle\Exception\UndecodedBodyException;
 
 /**
  * Hydrates a `#[Dto]`-marked controller parameter from the request body, for
@@ -45,6 +47,7 @@ final readonly class DtoHydrator
      * @param class-string $dtoClass
      *
      * @throws ValidationException
+     * @throws UndecodedBodyException When the request factory reports a body it did not decode.
      */
     public function hydrate(string $dtoClass, ServerRequestInterface $request): object
     {
@@ -55,7 +58,11 @@ final readonly class DtoHydrator
         $body = $request->getParsedBody();
 
         if (!is_array($body)) {
-            throw new ValidationException(message: sprintf('Expected JSON object body for "%s".', $dtoClass));
+            throw match ($request->getAttribute(RequestBodyError::ATTRIBUTE)) {
+                RequestBodyError::MALFORMED_JSON => UndecodedBodyException::malformed(),
+                RequestBodyError::TOO_LARGE => UndecodedBodyException::tooLarge(),
+                default => new ValidationException(message: sprintf('Expected JSON object body for "%s".', $dtoClass)),
+            };
         }
 
         $body = UntypedValues::narrow($body, 'The parsed body');
@@ -116,7 +123,8 @@ final readonly class DtoHydrator
      * Hydrates a `#[Dto]` through the serializer (API-02): from the parsed body
      * when the request factory parsed one (a POST), otherwise from the raw body,
      * decoded within the serializer's size and depth limits — which covers PUT
-     * and PATCH, whose bodies the request factory leaves unparsed. A payload that
+     * and PATCH, whose bodies the request factory leaves unparsed, and a POST body
+     * past the factory's own limits. A payload that
      * does not fit the DTO is a 422 naming the field; a malformed or oversized
      * one carries its own status (400, 413).
      *
