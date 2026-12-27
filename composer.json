@@ -45,7 +45,7 @@
         "linter": "vendor/bin/mago lint",
         "analyzer": "vendor/bin/mago analyze",
         "guard": "vendor/bin/mago guard",
-        "igor": "vendor/bin/igor-php .",
+        "igor": "bash scripts/igor-pinned.sh .",
         "phpunit": "vendor/bin/phpunit --log-junit var/data/phpunit-coverage/junit.xml --coverage-html var/data/phpunit-coverage",
         "benchmark": [
             "Composer\\Config::disableProcessTimeout",

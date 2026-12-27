@@ -13,7 +13,8 @@
 .project-memory/
 .tooling-venv/
 graphify-out/
-scripts/
+scripts/*
+!scripts/igor-pinned.sh
 
 # Vendors
 vendor/

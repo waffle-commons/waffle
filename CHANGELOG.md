@@ -23,6 +23,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - S-W1-02 (MEDIUM, waffle).
 - S-A03-04 (LOW, waffle).
 - Second audit, S-A08-02 (MEDIUM, http).
+- Second audit, S-A03-01 (MEDIUM, skeleton).
 
 ### Fixed
 - `AbstractController::$responseFactory` carries `#[WorkerSafe]`, like its setter. A container now locks
@@ -43,6 +44,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - `ControllerArgumentResolver`, `DtoHydrator` and `RouteParameterCoercer` throw utils' `ValidationException` (code 422, as before) instead of waffle's deprecated copy (D-101).
 - CI: TruffleHog v3.100.1 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
 - Development dependencies: PHPUnit 12.5.45, psalm 6.21.4, igor-php `^0.11.0` and mago `^1.61`. `phpunit.xml` drops `cacheResult`, the PHPUnit 12.5 default.
+- `composer igor` runs `scripts/igor-pinned.sh`: igor-php 0.11.0, the release pinned there, kept in `vendor/` after its first download.
 - `igor.json`: `Psr\` is back among the safe namespaces, which igor's own defaults include.
 - `ControllerArgumentResolver` delegates route-value coercion to `RouteParameterCoercer` and `#[Dto]` hydration to `DtoHydrator` (both internal, stateless), with no `mixed` in their signatures; behaviour and messages are unchanged (M-kernel-08, M-kernel-03).
 - `AbstractKernel` delegates its default terminal-handler wiring to the internal `DefaultTerminalHandlerFactory`; `registerDefaultTerminalHandler()` keeps its signature (M-kernel-09).
