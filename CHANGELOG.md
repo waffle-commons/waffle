@@ -51,6 +51,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - `ControllerDispatcher` reads the controller and method request attributes through `Constant::ATTR_CLASSNAME` and `Constant::ATTR_METHOD`, the keys the routing middleware writes; the names are unchanged (M-kernel-18).
 - `ControllerResponseConverter` checks a controller's return value once in `convert()`, so its private conversion strategies take a declared type instead of `mixed`; a value no strategy converts gets the same error as before (M-kernel-03).
 - Without a serializer, a `#[Dto]` parameter answers a JSON body the request factory did not decode with its own status, through the new `Exception\UndecodedBodyException`: 400 when it is malformed or nests too deeply (it was a 422), 413 when it is too long.
+- `RouteParameterCoercer` documents the order in which a union takes a route value, `int`, `float` then `bool`, and holds it itself: PHP reports the members in its own order, never the one the union was written in, so `bool|int` reads `1` as the integer, as before (M-kernel-03).
 
 ## [0.1.0-beta7] — 2026-11
 

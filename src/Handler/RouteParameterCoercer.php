@@ -16,10 +16,11 @@ use Waffle\Commons\Utils\Exception\ValidationException;
  * Route segments arrive as raw strings. A builtin `int`, `float` or `bool` is
  * validated BEFORE casting, so an unparseable value is a field-level 422 instead of
  * a silent normalization (`(int) 'abc'` becoming `0`), the same rejection the DTO
- * body-hydration path gives. A union type keeps the raw value when one of its
- * members is `string` (or `mixed`) or none is a scalar it can coerce to; otherwise
- * the value takes the first coercible member it fits, in declaration order. Every
- * other type (untyped, a class, an intersection) receives the raw value.
+ * body-hydration path gives. A union type keeps the raw value when `string` is one
+ * of its members or none is a scalar it can coerce to; otherwise the value takes
+ * the first of `int`, `float` and `bool` it fits, in that order whatever the union's:
+ * PHP does not keep the order a union was written in, so `bool|int` reads `1` as the
+ * integer. Every other type (untyped, a class, an intersection) receives the raw value.
  *
  * The value is whatever the router stored: `string|int|float|bool|array|object|null`
  * covers every value a router or a decoded payload can hold.
@@ -28,11 +29,11 @@ use Waffle\Commons\Utils\Exception\ValidationException;
  */
 final readonly class RouteParameterCoercer
 {
-    /** The builtin scalar types a raw route segment is coerced to. */
+    /** The builtin scalar types a raw route segment is coerced to, in the order a union tries them. */
     private const array COERCIBLE = ['int', 'float', 'bool'];
 
-    /** The union members that accept the raw segment as it is. */
-    private const array RAW_MEMBERS = ['string', 'mixed'];
+    /** The union member that accepts the raw segment as it is. */
+    private const string RAW_MEMBER = 'string';
 
     /**
      * @param array<array-key, string|int|float|bool|array|object|null>|object|string|int|float|bool|null $value
@@ -68,8 +69,8 @@ final readonly class RouteParameterCoercer
             $builtins[] = $member->getName();
         }
 
-        $candidates = array_values(array_intersect($builtins, self::COERCIBLE));
-        if ($candidates === [] || array_intersect($builtins, self::RAW_MEMBERS) !== []) {
+        $candidates = array_intersect(self::COERCIBLE, $builtins);
+        if ($candidates === [] || in_array(self::RAW_MEMBER, $builtins, true)) {
             return $value;
         }
 

@@ -64,6 +64,21 @@ final class ControllerArgumentResolverUnionTest extends TestCase
         static::assertSame([2.5], $this->resolver()->resolve($controller, 'show', $request, ['id' => '2.5']));
     }
 
+    /** PHP reports the members of a union in its own order, so the order tried is the coercer's: int, float, bool. */
+    public function testTheOrderAUnionIsWrittenInDoesNotChangeTheCoercion(): void
+    {
+        $controller = new class {
+            public function show(bool|int $id): void {}
+
+            public function rate(bool|float $id): void {}
+        };
+        $request = $this->createStub(ServerRequestInterface::class);
+
+        static::assertSame([1], $this->resolver()->resolve($controller, 'show', $request, ['id' => '1']));
+        static::assertSame([true], $this->resolver()->resolve($controller, 'show', $request, ['id' => 'true']));
+        static::assertSame([1.0], $this->resolver()->resolve($controller, 'rate', $request, ['id' => '1']));
+    }
+
     public function testUnionRouteParameterFittingNoMemberIsAFieldLevelViolation(): void
     {
         $controller = new class {
