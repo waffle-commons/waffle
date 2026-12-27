@@ -32,6 +32,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - `ControllerDispatcher` no longer registers an unknown controller id in the container at request time; it answers a dispatcher error naming the id (M-kernel-19).
 - `AbstractKernel` reads the application root from `waffle.paths.root` (the `APP_ROOT` constant stays the fallback) and throws `InvalidConfigurationException` when neither is set, instead of an undefined-constant `Error`; it throws its terminal-handler `ContainerException` directly (M-kernel-21).
 - `ContainerFactory` skips a non-PHP file in a services or controllers directory instead of failing the boot with a misleading "not found", parses only names ending in `.php`, and never registers the empty id for a class-less file (M-kernel-22).
+- The README composes the kernel through its constructor, as the code has done since ARCH-03; it still showed the former setters.
 
 ### Changed
 - **The 0.1.0-beta8 kernel contracts (FRZ-01).** `AbstractKernel::configure()` locks its container through `LockableContainerInterface` and throws `ContainerException` when the container does not implement it, instead of skipping the lock (D-076, D-081). **Upgrade:** a container compiled by 0.1.0-beta7 declares `get(): mixed`, which beta8's `get(): object` turns into a fatal declaration error when the artefact loads, before any fallback can run: rebuild it with `container:compile` before deploying (D-074).
