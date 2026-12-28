@@ -18,7 +18,10 @@ use WaffleTests\Helper\RecordingLogger;
  * Verifies: with WAFFLE_AOT=1 + a valid artifact, the compiled container wraps the
  * runtime and serves the same services; with the flag off, a missing artifact, a
  * corrupt artifact, a wrong class, or a construction failure, the loader returns
- * the runtime container unchanged and (when enabled) logs a warning.
+ * the runtime container unchanged; what is wrong with an artifact that exists is
+ * logged as a warning, a missing one is not.
+ *
+ * @deprecated since 0.1.0-beta8: tests the deprecated loader; removed with it in 1.0.0-RC1
  */
 #[CoversClass(CompiledContainerLoader::class)]
 final class CompiledContainerLoaderTest extends TestCase
@@ -180,6 +183,7 @@ final class CompiledContainerLoaderTest extends TestCase
         static::assertCount(1, $logger->records, 'exactly one warning on a clean load');
         static::assertSame('warning', $logger->records[0]['level']);
         static::assertStringContainsString('AOT compiled container loaded', $logger->records[0]['message']);
+        static::assertStringContainsString('removed in 1.0.0-RC1', $logger->records[0]['message']);
         static::assertStringContainsString('MUST regenerate', $logger->records[0]['message']);
         static::assertStringContainsString(CompiledContainerLoader::REBUILD_COMMAND, $logger->records[0]['message']);
         static::assertSame(
@@ -241,7 +245,8 @@ final class CompiledContainerLoaderTest extends TestCase
         }
     }
 
-    public function testEnabledWithMissingArtifactFallsBackAndWarns(): void
+    /** `WAFFLE_AOT=1` also serves the compiled normalizers: an application without a compiled container is no anomaly. */
+    public function testEnabledWithMissingArtifactFallsBackWithoutAWarning(): void
     {
         $this->enable();
         $runtime = new MockContainer();
@@ -251,7 +256,8 @@ final class CompiledContainerLoaderTest extends TestCase
 
         static::assertSame($runtime, $loader->load($runtime));
         static::assertNotEmpty($logger->records);
-        static::assertStringContainsString('no compiled-container artifact', $logger->records[0]['message']);
+        static::assertSame(['debug'], array_column($logger->records, 'level'));
+        static::assertStringContainsString('No compiled container to load', $logger->records[0]['message']);
     }
 
     public function testEnabledWithCorruptArtifactFallsBackAndWarns(): void

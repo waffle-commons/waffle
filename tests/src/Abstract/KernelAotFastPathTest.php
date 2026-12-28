@@ -23,7 +23,9 @@ use WaffleTests\Helper\RecordingLogger;
  * Covers the AOT-01 fast-path wiring inside {@see AbstractKernel::configure()}:
  * with WAFFLE_AOT=1 + a valid artifact at APP_ROOT/var/cache the kernel swaps in
  * the compiled container (serving the same services); with the artifact missing it
- * logs a warning and keeps the reflection container.
+ * keeps the reflection container.
+ *
+ * @deprecated since 0.1.0-beta8: tests the deprecated swap; removed with it in 1.0.0-RC1
  */
 #[CoversClass(AbstractKernel::class)]
 #[CoversClass(\Waffle\Factory\DefaultTerminalHandlerFactory::class)]
@@ -177,7 +179,7 @@ final class KernelAotFastPathTest extends TestCase
         // No artifact → the kernel keeps the reflection (runtime) container.
         static::assertNotInstanceOf(CompiledContainerInterface::class, $container);
         static::assertSame($runtime, $container);
-        static::assertNotEmpty($logger->records, 'a missing artifact must log a warning');
+        static::assertSame(['debug'], array_column($logger->records, 'level'), 'a missing artifact is no anomaly');
     }
 
     public function testDefaultPathKeepsReflectionContainer(): void

@@ -255,11 +255,11 @@ abstract class AbstractKernel implements KernelInterface, TerminableInterface
         }
         $this->container->lock();
 
-        // AOT-01 fast path: when WAFFLE_AOT=1 and a compiled artifact exists and
-        // loads cleanly, swap in the reflection-free compiled container (which
-        // composes the just-locked runtime container). On any miss the loader logs
-        // a warning and returns the runtime container UNCHANGED (RFC-019 mandatory
-        // fallback), so the default dev path is entirely unaffected.
+        // AOT-01 fast path, deprecated since 0.1.0-beta8 and removed in 1.0.0-RC1:
+        // when WAFFLE_AOT=1 and a compiled artifact exists and loads cleanly, swap in
+        // the compiled container (which composes the just-locked runtime container).
+        // On any miss the loader returns the runtime container UNCHANGED (RFC-019
+        // mandatory fallback), so the default dev path is entirely unaffected.
         // S-A08-02: `waffle.paths.compiled_container` (absolute, or relative to the
         // application root) points the loader at an artifact compiled at image build
         // into a directory the worker cannot write; outside dev and test the loader

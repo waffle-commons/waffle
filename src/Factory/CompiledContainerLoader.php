@@ -22,10 +22,11 @@ use Waffle\Commons\Contracts\Container\ContainerInterface;
  *      {@see CompiledContainerInterface}, and it composes the runtime container
  *      without throwing.
  *
- * On ANY miss — disabled, missing/corrupt artifact, wrong class, construction
- * failure — the loader logs a warning and returns the runtime container
- * **unchanged** (RFC-019 mandatory fallback). The default (no env var) keeps dev
- * on the reflection path, so behaviour is unaffected unless AOT is opted into.
+ * On ANY miss, the loader returns the runtime container **unchanged** (RFC-019
+ * mandatory fallback). A corrupt or writable artifact, a wrong class or a failed
+ * construction logs a warning. No artifact is the normal case, since the same flag
+ * also serves the compiled normalizers: it leaves a debug line. The default (no env
+ * var) keeps dev on the reflection path.
  *
  * Staleness (AOT-04): the loader performs NO cross-component fingerprint — it
  * cannot tell whether the artifact matches the current code. A stale artifact
@@ -41,6 +42,12 @@ use Waffle\Commons\Contracts\Container\ContainerInterface;
  * generated compiled class composes that concrete internally; if the supplied
  * runtime container is not of the expected concrete type, construction throws and
  * the loader falls back (the correct, safe outcome).
+ *
+ * Retired since 0.1.0-beta8, with `container:compile` and the `waffle.paths.compiled_container` key, and removed in
+ * 1.0.0-RC1 (RFC-019, contracts' BC-POLICY.md §8.2). It carries no deprecation tag, because the kernel itself builds it
+ * until then. `WAFFLE_AOT` stays, for the compiled normalizers.
+ *
+ * @internal
  */
 final readonly class CompiledContainerLoader
 {
@@ -83,7 +90,7 @@ final readonly class CompiledContainerLoader
         }
 
         if (!is_file($this->artifactPath)) {
-            $this->logger->warning('AOT fast path enabled but no compiled-container artifact was found; falling back to the reflection container.', [
+            $this->logger->debug('No compiled container to load; the reflection container serves.', [
                 'artifact' => $this->artifactPath,
             ]);
 
@@ -127,7 +134,8 @@ final readonly class CompiledContainerLoader
             // AOT-04: the artifact is NOT fingerprinted against the current code,
             // so it CAN silently serve a stale graph. Make the operator's
             // responsibility loud and unmissable on every successful load.
-            $this->logger->warning('AOT compiled container loaded — this artifact is NOT validated against the current code; '
+            $this->logger->warning('AOT compiled container loaded — deprecated since 0.1.0-beta8, removed in 1.0.0-RC1: stop '
+            . 'compiling it. Until then, this artifact is NOT validated against the current code; '
             . 'a stale artifact serves an OUTDATED service graph. You MUST regenerate it with "'
             . self::REBUILD_COMMAND
             . '" after ANY code change.', [
