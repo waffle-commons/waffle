@@ -10,11 +10,12 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use RuntimeException;
 use Waffle\Abstract\AbstractController;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
+use Waffle\Commons\Contracts\Exception\WaffleExceptionInterface;
 use Waffle\Commons\Contracts\Handler\ResponseConverterInterface;
 use Waffle\Commons\Contracts\Handler\ResponseFactoryAwareInterface;
+use Waffle\Exception\ControllerDispatchException;
 use Waffle\Handler\ControllerArgumentResolver;
 use Waffle\Handler\ControllerDispatcher;
 use Waffle\Service\ReflectionService;
@@ -48,7 +49,7 @@ class ControllerDispatcherTest extends TestCase
                 ['_method',    null, null],
             ]);
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(ControllerDispatchException::class);
         $this->expectExceptionMessage('Pipeline Error: No controller defined');
 
         $this->dispatcher->handle($this->request);
@@ -63,7 +64,7 @@ class ControllerDispatcherTest extends TestCase
                 ['_method',    null, 'index'],
             ]);
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(ControllerDispatchException::class);
         $this->expectExceptionMessage('Pipeline Error: Invalid controller attributes');
 
         $this->dispatcher->handle($this->request);
@@ -94,9 +95,18 @@ class ControllerDispatcherTest extends TestCase
             new ControllerArgumentResolver($this->container, new ReflectionService()),
         );
 
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Dispatcher Error: Controller "MyController" is not registered');
-        $this->dispatcher->handle($this->request);
+        try {
+            $this->dispatcher->handle($this->request);
+            static::fail('A controller that is no class and no definition must be refused.');
+        } catch (ControllerDispatchException $refusal) {
+            static::assertStringStartsWith(
+                'Dispatcher Error: Controller "MyController" is not registered',
+                $refusal->getMessage(),
+            );
+            // The type the dispatcher threw before still catches it, and so does the framework's own root.
+            static::assertInstanceOf(\RuntimeException::class, $refusal);
+            static::assertInstanceOf(WaffleExceptionInterface::class, $refusal);
+        }
     }
 
     public function testHandleThrowsExceptionIfMethodNotFound(): void
@@ -113,7 +123,7 @@ class ControllerDispatcherTest extends TestCase
         $this->container->method('has')->willReturn(true);
         $this->container->method('get')->willReturn($controller);
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(ControllerDispatchException::class);
         $this->expectExceptionMessage('Dispatcher Error: Method "missingMethod" not found');
 
         $this->dispatcher->handle($this->request);
@@ -256,7 +266,7 @@ class ControllerDispatcherTest extends TestCase
         $this->container->method('has')->willReturnCallback(static fn(string $id): bool => $id === 'C');
         $this->container->method('get')->willReturn($controller);
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(ControllerDispatchException::class);
         $this->expectExceptionMessage('cannot be resolved');
 
         $this->dispatcher->handle($this->request);
@@ -292,7 +302,7 @@ class ControllerDispatcherTest extends TestCase
 
         $d = new ControllerDispatcher($c, null, new ControllerArgumentResolver($c, new ReflectionService()));
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(ControllerDispatchException::class);
         $this->expectExceptionMessage('no conversion strategy matched');
 
         $d->handle($this->request);
@@ -324,7 +334,7 @@ class ControllerDispatcherTest extends TestCase
 
         $d = new ControllerDispatcher($c, null, new ControllerArgumentResolver($c, new ReflectionService()));
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(ControllerDispatchException::class);
         $this->expectExceptionMessage('no conversion strategy matched');
 
         $d->handle($this->request);
@@ -422,7 +432,7 @@ class ControllerDispatcherTest extends TestCase
         $stream = fopen('php://memory', 'rb');
         static::assertIsResource($stream);
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(ControllerDispatchException::class);
         $this->expectExceptionMessage('returned a resource (stream), which no response can carry.');
 
         try {
@@ -438,7 +448,7 @@ class ControllerDispatcherTest extends TestCase
         static::assertIsResource($stream);
         fclose($stream);
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(ControllerDispatchException::class);
         $this->expectExceptionMessage('returned a resource (closed), which no response can carry.');
 
         $this->dispatchActionReturning(static fn() => $stream);
@@ -449,7 +459,7 @@ class ControllerDispatcherTest extends TestCase
         $stream = fopen('php://memory', 'rb');
         static::assertIsResource($stream);
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(ControllerDispatchException::class);
         $this->expectExceptionMessage('holds a resource (stream) at "file", which is not a value.');
 
         try {
@@ -461,7 +471,7 @@ class ControllerDispatcherTest extends TestCase
 
     public function testRouteParametersThatAreNotAMapAreAPipelineError(): void
     {
-        $this->expectException(RuntimeException::class);
+        $this->expectException(ControllerDispatchException::class);
         $this->expectExceptionMessage('Pipeline Error: Invalid route parameters.');
 
         $this->dispatchActionReturning(static fn(): string => 'unused', params: 'id=42');
@@ -469,7 +479,7 @@ class ControllerDispatcherTest extends TestCase
 
     public function testARouteParameterThatIsNotAStringIsAPipelineError(): void
     {
-        $this->expectException(RuntimeException::class);
+        $this->expectException(ControllerDispatchException::class);
         $this->expectExceptionMessage('Pipeline Error: Invalid route parameter "id".');
 
         $this->dispatchActionReturning(static fn(): string => 'unused', params: ['id' => 42]);

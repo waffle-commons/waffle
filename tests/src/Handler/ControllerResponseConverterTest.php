@@ -9,8 +9,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
-use RuntimeException;
 use stdClass;
+use Waffle\Exception\ControllerDispatchException;
 use Waffle\Handler\ControllerResponseConverter;
 use Waffle\Handler\RawHtml;
 use WaffleTests\AbstractTestCase as TestCase;
@@ -251,7 +251,7 @@ final class ControllerResponseConverterTest extends TestCase
         $factory = $this->createMock(ResponseFactoryInterface::class);
         $factory->expects($this->never())->method('createResponse');
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(ControllerDispatchException::class);
         $this->expectExceptionMessage('Controller Error: Returned "int"');
 
         new ControllerResponseConverter($factory)->convert(42);
@@ -273,7 +273,7 @@ final class ControllerResponseConverterTest extends TestCase
         $factory = $this->createMock(ResponseFactoryInterface::class);
         $factory->expects($this->never())->method('createResponse');
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(ControllerDispatchException::class);
         $this->expectExceptionMessage(sprintf(
             'Controller Error: Returned "%s", but no conversion strategy matched.',
             $type,

@@ -9,13 +9,13 @@ use ReflectionNamedType;
 use ReflectionParameter;
 use ReflectionType;
 use ReflectionUnionType;
-use RuntimeException;
 use Waffle\Commons\Contracts\Attribute\Dto;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
 use Waffle\Commons\Contracts\Handler\ArgumentResolverInterface;
 use Waffle\Commons\Contracts\Serializer\DtoSerializerInterface;
 use Waffle\Commons\Contracts\Service\ReflectionServiceInterface;
 use Waffle\Commons\Utils\Exception\ValidationException;
+use Waffle\Exception\ControllerDispatchException;
 
 /**
  * Resolves a controller action's arguments, parameter by parameter, from the first
@@ -93,7 +93,7 @@ final readonly class ControllerArgumentResolver implements ArgumentResolverInter
                 continue;
             }
 
-            throw new RuntimeException(sprintf(
+            throw new ControllerDispatchException(sprintf(
                 'Controller Error: Argument "$%s" in "%s::%s" cannot be resolved. Check type hints or route parameters.',
                 $name,
                 $controller::class,
@@ -122,7 +122,7 @@ final readonly class ControllerArgumentResolver implements ArgumentResolverInter
         if (!is_array($default)) {
             return $default === null || is_scalar($default) || is_object($default)
                 ? $default
-                : throw new RuntimeException(sprintf(
+                : throw new ControllerDispatchException(sprintf(
                     'Default of "$%s" is a %s.',
                     $parameter->getName(),
                     get_debug_type($default),

@@ -8,12 +8,12 @@ use IgorPhp\IgorBundle\Attribute\WorkerSafe;
 use JsonException;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
-use RuntimeException;
 use Waffle\Commons\Contracts\Handler\ResponseConverterInterface;
 use Waffle\Commons\Contracts\Serializer\DtoSerializerInterface;
 use Waffle\Commons\Contracts\Telemetry\Enum\SpanKind;
 use Waffle\Commons\Contracts\Telemetry\NullTracer;
 use Waffle\Commons\Contracts\Telemetry\TracerInterface;
+use Waffle\Exception\ControllerDispatchException;
 
 final readonly class ControllerResponseConverter implements ResponseConverterInterface
 {
@@ -118,9 +118,9 @@ final readonly class ControllerResponseConverter implements ResponseConverterInt
     /**
      * The error for a controller return that no strategy converts, named by its debug type.
      */
-    private function unconvertible(string $type): RuntimeException
+    private function unconvertible(string $type): ControllerDispatchException
     {
-        return new RuntimeException(sprintf(
+        return new ControllerDispatchException(sprintf(
             'Controller Error: Returned "%s", but no conversion strategy matched.',
             $type,
         ));

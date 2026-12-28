@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Waffle\Handler;
 
-use RuntimeException;
+use Waffle\Exception\ControllerDispatchException;
 
 /**
  * Narrows an array from an untyped source (a parameter's default value, an action's result, a parsed body) to
@@ -20,14 +20,14 @@ final class UntypedValues
      *
      * @return array<array-key, string|int|float|bool|array|object|null>
      *
-     * @throws RuntimeException When an element is a resource, open or closed.
+     * @throws ControllerDispatchException When an element is a resource, open or closed.
      */
     public static function narrow(array $values, string $source): array
     {
         $narrowed = [];
         foreach ($values as $key => $value) {
             if ($value !== null && !is_scalar($value) && !is_array($value) && !is_object($value)) {
-                throw new RuntimeException(sprintf(
+                throw new ControllerDispatchException(sprintf(
                     '%s holds a %s at "%s", which is not a value.',
                     $source,
                     get_debug_type($value),

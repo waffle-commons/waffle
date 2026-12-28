@@ -9,7 +9,6 @@ use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
-use RuntimeException;
 use Waffle\Commons\Contracts\Constant\Constant;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
 use Waffle\Commons\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -18,6 +17,7 @@ use Waffle\Commons\Contracts\Handler\ResponseConverterInterface;
 use Waffle\Commons\Contracts\Handler\ResponseFactoryAwareInterface;
 use Waffle\Commons\Contracts\Serializer\DtoSerializerInterface;
 use Waffle\Event\ControllerArgumentsResolvedEvent;
+use Waffle\Exception\ControllerDispatchException;
 
 /**
  * The terminal handler of the framework.
@@ -56,19 +56,19 @@ final readonly class ControllerDispatcher implements RequestHandlerInterface
         $method = $request->getAttribute(Constant::ATTR_METHOD);
         if (!$classname || !$method) {
             $attrs = var_export($request->getAttributes(), true);
-            throw new RuntimeException('Pipeline Error: No controller defined in request attributes. Did the RoutingMiddleware run? Attributes: '
+            throw new ControllerDispatchException('Pipeline Error: No controller defined in request attributes. Did the RoutingMiddleware run? Attributes: '
             . $attrs);
         }
 
         if (!is_string($classname) || !is_string($method)) {
-            throw new RuntimeException('Pipeline Error: Invalid controller attributes.');
+            throw new ControllerDispatchException('Pipeline Error: Invalid controller attributes.');
         }
 
         // 3. Resolve the controller from the container. `has()` already answers
         //    true for any existing class, so an id it rejects is neither a class nor
         //    a definition: a dispatcher error, never a request-time registration.
         if (!$this->container->has($classname)) {
-            throw new RuntimeException(sprintf(
+            throw new ControllerDispatchException(sprintf(
                 'Dispatcher Error: Controller "%s" is not registered and is not a class.',
                 $classname,
             ));
@@ -91,7 +91,7 @@ final readonly class ControllerDispatcher implements RequestHandlerInterface
 
         // 4. Check Callable
         if (!method_exists($controller, $method)) {
-            throw new RuntimeException(sprintf(
+            throw new ControllerDispatchException(sprintf(
                 'Dispatcher Error: Method "%s" not found in "%s".',
                 $method,
                 $classname,
@@ -129,7 +129,7 @@ final readonly class ControllerDispatcher implements RequestHandlerInterface
         if (is_array($result)) {
             $result = UntypedValues::narrow($result, sprintf('The result of "%s::%s"', $controller::class, $method));
         } elseif ($result !== null && !is_scalar($result) && !is_object($result)) {
-            throw new RuntimeException(sprintf(
+            throw new ControllerDispatchException(sprintf(
                 'Controller Error: Method "%s::%s" returned a %s, which no response can carry.',
                 $controller::class,
                 $method,
@@ -154,7 +154,7 @@ final readonly class ControllerDispatcher implements RequestHandlerInterface
             return $converter->convert($result);
         }
 
-        throw new RuntimeException(sprintf(
+        throw new ControllerDispatchException(sprintf(
             'Controller Error: Method "%s::%s" returned "%s", but no conversion strategy matched.',
             $controller::class,
             $method,
@@ -167,19 +167,19 @@ final readonly class ControllerDispatcher implements RequestHandlerInterface
      *
      * @return array<string, string>
      *
-     * @throws RuntimeException When the attribute is not a map of strings.
+     * @throws ControllerDispatchException When the attribute is not a map of strings.
      */
     private static function routeParams(ServerRequestInterface $request): array
     {
         $params = $request->getAttribute(Constant::ATTR_PARAMS, []);
         if (!is_array($params)) {
-            throw new RuntimeException('Pipeline Error: Invalid route parameters.');
+            throw new ControllerDispatchException('Pipeline Error: Invalid route parameters.');
         }
 
         $routeParams = [];
         foreach ($params as $name => $value) {
             if (!is_string($name) || !is_string($value)) {
-                throw new RuntimeException(sprintf('Pipeline Error: Invalid route parameter "%s".', $name));
+                throw new ControllerDispatchException(sprintf('Pipeline Error: Invalid route parameter "%s".', $name));
             }
 
             $routeParams[$name] = $value;

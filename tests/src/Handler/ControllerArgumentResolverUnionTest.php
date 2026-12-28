@@ -10,11 +10,11 @@ use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
-use RuntimeException;
 use stdClass;
 use Traversable;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
 use Waffle\Commons\Utils\Exception\ValidationException;
+use Waffle\Exception\ControllerDispatchException;
 use Waffle\Handler\ControllerArgumentResolver;
 use Waffle\Handler\DtoHydrator;
 use Waffle\Handler\RouteParameterCoercer;
@@ -197,7 +197,7 @@ final class ControllerArgumentResolverUnionTest extends TestCase
 
         static::assertSame([null], $this->resolver()->resolve($controller, 'show', $request, []));
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(ControllerDispatchException::class);
         $this->expectExceptionMessage('Argument "$items"');
         $this->resolver()->resolve($controller, 'list', $request, []);
     }
