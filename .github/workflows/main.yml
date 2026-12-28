@@ -48,12 +48,12 @@ jobs:
           php-version: ${{ matrix.php-version }}
           tools: composer:2.11.2@sha256:dd158c0afd41d15fac89e1b4e47b5d42911fe316c3687cd5edac98319b25d028
 
-      # composer.json requires php ^8.5.13: stop here, before anything installs, when
+      # composer.json requires php ^8.5.14: stop here, before anything installs, when
       # setup-php resolves an older 8.5 release.
       - name: Assert the PHP floor
         run: |
-          php -r 'exit(PHP_VERSION_ID >= 80513 ? 0 : 1);' \
-            || { echo "::error::PHP 8.5.13 or later is required; setup-php gave $(php -r 'echo PHP_VERSION;')"; exit 1; }
+          php -r 'exit(PHP_VERSION_ID >= 80514 ? 0 : 1);' \
+            || { echo "::error::PHP 8.5.14 or later is required; setup-php gave $(php -r 'echo PHP_VERSION;')"; exit 1; }
 
       - name: Get Composer cache directory
         id: composer-cache
@@ -95,7 +95,7 @@ jobs:
       - name: Install dependencies
         run: composer install --no-progress --prefer-dist
       - name: Check formatting with Mago Fmt
-        run: vendor/bin/mago fmt --check
+        run: bash scripts/mago-pinned.sh fmt --check
 
   mago_lint:
     name: 🎨 Linter (Mago Lint)
@@ -121,7 +121,7 @@ jobs:
           key: ${{ runner.os }}-php-${{ matrix.php-version }}-composer-${{ hashFiles('**/composer.lock') }}
       - run: composer install --no-progress --prefer-dist
       - name: Run Mago Lint
-        run: vendor/bin/mago lint --reporting-format=github
+        run: bash scripts/mago-pinned.sh lint --reporting-format=github
 
   mago_analyze:
     name: 🔬 Static Analysis (Mago Analyze)
@@ -144,7 +144,7 @@ jobs:
           key: ${{ runner.os }}-php-${{ matrix.php-version }}-composer-${{ hashFiles('**/composer.lock') }}
       - run: composer install --no-progress --prefer-dist
       - name: Run Mago Analyze
-        run: vendor/bin/mago analyze --reporting-format=github
+        run: bash scripts/mago-pinned.sh analyze --reporting-format=github
 
   mago_guard:
     name: 🛡️ Guardian Analysis (Mago Guard)
@@ -167,7 +167,7 @@ jobs:
           key: ${{ runner.os }}-php-${{ matrix.php-version }}-composer-${{ hashFiles('**/composer.lock') }}
       - run: composer install --no-progress --prefer-dist
       - name: Run Mago Guard
-        run: vendor/bin/mago guard --reporting-format=github
+        run: bash scripts/mago-pinned.sh guard --reporting-format=github
 
   igor_php:
     name: 🧟️ Memory Analysis (Igor PHP)

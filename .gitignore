@@ -15,6 +15,7 @@
 graphify-out/
 scripts/*
 !scripts/igor-pinned.sh
+!scripts/mago-pinned.sh
 
 # Vendors
 vendor/

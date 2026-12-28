@@ -21,7 +21,7 @@
     ],
     "minimum-stability": "stable",
     "require": {
-        "php": "^8.5.13",
+        "php": "^8.5.14",
         "psr/container": "^2.0",
         "psr/http-message": "^1.1 || ^2.0",
         "psr/http-server-handler": "^1.0",
@@ -41,10 +41,10 @@
         "igor-php/igor-php": "^0.11.0"
     },
     "scripts": {
-        "formatter": "vendor/bin/mago fmt",
-        "linter": "vendor/bin/mago lint",
-        "analyzer": "vendor/bin/mago analyze",
-        "guard": "vendor/bin/mago guard",
+        "formatter": "bash scripts/mago-pinned.sh fmt",
+        "linter": "bash scripts/mago-pinned.sh lint",
+        "analyzer": "bash scripts/mago-pinned.sh analyze",
+        "guard": "bash scripts/mago-pinned.sh guard",
         "igor": "bash scripts/igor-pinned.sh .",
         "phpunit": "vendor/bin/phpunit --log-junit var/data/phpunit-coverage/junit.xml --coverage-html var/data/phpunit-coverage",
         "benchmark": [

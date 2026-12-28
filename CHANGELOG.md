@@ -43,9 +43,11 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - `AbstractSystem` no longer implements `System\SystemInterface`, which contracts deleted, and declares `boot()` itself (D-156).
 - `AbstractKernel::boot()` takes the environment from the `waffle.env` configuration key, then from the `APP_ENV` process variable, then `prod` (GW-KERNEL-ENV). The template apps set the key from `APP_ENV` through the environment registry, so a value from `.env` now reaches the kernel as it reaches the application's factories; before, the kernel saw only the process environment and fell back to `prod`. The `APP_ENV` fallback stays through 1.x. A `waffle.env` value that is not a string refuses the boot with the configuration's `InvalidConfigurationExceptionInterface`.
 - `ControllerArgumentResolver`, `DtoHydrator` and `RouteParameterCoercer` throw utils' `ValidationException` (code 422, as before) instead of waffle's deprecated copy (D-101).
+- **Breaking:** requires PHP `^8.5.14` (was `^8.5`), the security release of December 2026.
 - CI: TruffleHog v3.100.1 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
 - Development dependencies: PHPUnit 12.5.45, psalm 6.21.4, igor-php `^0.11.0` and mago `^1.61`. `phpunit.xml` drops `cacheResult`, the PHPUnit 12.5 default.
 - `composer igor` runs `scripts/igor-pinned.sh`: igor-php 0.11.0, the release pinned there, kept in `vendor/` after its first download.
+- `composer mago` runs `scripts/mago-pinned.sh`: Mago 1.61.0, the release pinned there, checked against its SHA-256 before it runs, kept in `vendor/` after its first download.
 - `igor.json`: `Psr\` is back among the safe namespaces, which igor's own defaults include.
 - `ControllerArgumentResolver` delegates route-value coercion to `RouteParameterCoercer` and `#[Dto]` hydration to `DtoHydrator` (both internal, stateless), with no `mixed` in their signatures; behaviour and messages are unchanged (M-kernel-08, M-kernel-03).
 - `AbstractKernel` delegates its default terminal-handler wiring to the internal `DefaultTerminalHandlerFactory`; `registerDefaultTerminalHandler()` keeps its signature (M-kernel-09).
