@@ -8,7 +8,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 ## [Unreleased]
 
 ### Deprecated
-- `Factory\CompiledContainerLoader` and the `waffle.paths.compiled_container` key: the compiled container is retired (2026-12-28), and removed in 1.0.0-RC1. A compiled container still loads, with a warning that says so. `WAFFLE_AOT=1` stays, for the compiled normalizers of the serializer; without a compiled container it no longer logs a warning at every worker start.
+- `Factory\CompiledContainerLoader` and the `waffle.paths.compiled_container` key: the compiled container is retired (2026-12-28), and removed in 1.0.0-RC1. A compiled container still loads, with a warning that says so; one refused because the worker can write it is no longer told to compile it again. `WAFFLE_AOT=1` stays, for the compiled normalizers of the serializer; without a compiled container it no longer logs a warning at every worker start.
 - `Exception\ValidationException`, waffle's copy of the framework's validation failure: throw utils' `Waffle\Commons\Utils\Exception\ValidationException` (the handlers now do) and catch contracts' `ValidationExceptionInterface`. Removed in 1.0.0-RC1 (D-101).
 - `Exception\RouteNotFoundException` and `Exception\Container\NotFoundException`, which no framework code throws: catch contracts' `RouteNotFoundExceptionInterface` and `NotFoundExceptionInterface`. Removed in 1.0.0-RC1 (M-kernel-23).
 - `Exception\WaffleException::serialize()`, with the native `#[\Deprecated]` attribute, so a call raises `E_USER_DEPRECATED`: use `getMessage()`, `getCode()` and `getPrevious()`. Removed in 1.0.0-RC1.

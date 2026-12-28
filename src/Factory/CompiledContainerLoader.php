@@ -102,7 +102,7 @@ final readonly class CompiledContainerLoader
             && (is_writable($this->artifactPath) || is_writable(dirname($this->artifactPath)))
         ) {
             $this->logger->warning(
-                'Compiled-container artifact is writable by the worker process; refusing to load it and falling back to the reflection container. Compile it at image build into a directory the worker cannot write.',
+                'Compiled-container artifact is writable by the worker process; refusing to load it and falling back to the reflection container. It is deprecated since 0.1.0-beta8, removed in 1.0.0-RC1: stop compiling it, and delete the artifact.',
                 [
                     'artifact' => $this->artifactPath,
                 ],

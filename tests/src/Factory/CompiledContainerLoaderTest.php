@@ -216,6 +216,10 @@ final class CompiledContainerLoaderTest extends TestCase
         static::assertFalse(class_exists($fqcn, false), 'a refused artifact is never included');
         static::assertCount(1, $logger->records);
         static::assertStringContainsString('writable by the worker', $logger->records[0]['message']);
+        static::assertStringContainsString(
+            'stop compiling it, and delete the artifact',
+            $logger->records[0]['message'],
+        );
     }
 
     public function testWriteProtectionLoadsAnArtifactTheWorkerCannotWrite(): void
