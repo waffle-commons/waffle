@@ -14,6 +14,10 @@ use Waffle\Commons\Contracts\Exception\Validation\ValidationExceptionInterface;
  * The default code (422) is the HTTP status the JsonErrorRenderer will emit
  * via the RFC 7807 mapping; the renderer also surfaces `field` in the payload
  * when present.
+ *
+ * @deprecated since 0.1.0-beta8: waffle's copy of the framework's validation failure; use
+ *             Waffle\Commons\Utils\Exception\ValidationException, and catch
+ *             Contracts\Exception\Validation\ValidationExceptionInterface; removed in 1.0.0-RC1
  */
 class ValidationException extends WaffleException implements ValidationExceptionInterface
 {

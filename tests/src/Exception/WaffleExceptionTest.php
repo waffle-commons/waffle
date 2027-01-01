@@ -4,13 +4,27 @@ declare(strict_types=1);
 
 namespace WaffleTests\Exception;
 
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
+use Waffle\Commons\Contracts\Exception\WaffleExceptionInterface;
 use Waffle\Exception\WaffleException;
 use WaffleTests\AbstractTestCase as TestCase;
 
 final class WaffleExceptionTest extends TestCase
 {
+    public function testIsAFrameworkExceptionUnderTheContractsRoot(): void
+    {
+        // D-102: waffle's base exception, and every exception extending it, is a WaffleExceptionInterface.
+        static::assertInstanceOf(WaffleExceptionInterface::class, new WaffleException('Boom'));
+    }
+
+    /** @deprecated since 0.1.0-beta8: tests the deprecated serialize() (B15); removed with it in 1.0.0-RC1 */
+    #[IgnoreDeprecations]
     public function testSerializeReturnsCorrectStructureAndData(): void
     {
+        $this->expectUserDeprecationMessageMatches(
+            '/WaffleException::serialize\(\) is deprecated since 0\.1\.0-beta8/',
+        );
+
         // --- Test Condition ---
         // We create a previous exception to simulate a chained exception scenario.
         $previousException = new \Exception('Root cause');
@@ -38,8 +52,14 @@ final class WaffleExceptionTest extends TestCase
         static::assertSame($previousException, $serializedData['previous']);
     }
 
+    /** @deprecated since 0.1.0-beta8: tests the deprecated serialize() (B15); removed with it in 1.0.0-RC1 */
+    #[IgnoreDeprecations]
     public function testSerializeHandlesNullPreviousException(): void
     {
+        $this->expectUserDeprecationMessageMatches(
+            '/WaffleException::serialize\(\) is deprecated since 0\.1\.0-beta8/',
+        );
+
         // --- Test Condition ---
         // We instantiate the exception without a previous one.
         $waffleException = new WaffleException('Simple error', 404);

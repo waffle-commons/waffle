@@ -10,6 +10,7 @@ use Waffle\Reactive\RequestBroadcastBuffer;
 use WaffleTests\AbstractTestCase as TestCase;
 use WaffleTests\Reactive\Fixture\BroadcastArticle;
 
+/** @deprecated since 0.1.0-beta8: tests a deprecated symbol (B15); removed with it in 1.0.0-RC1 */
 #[CoversClass(RequestBroadcastBuffer::class)]
 final class RequestBroadcastBufferTest extends TestCase
 {

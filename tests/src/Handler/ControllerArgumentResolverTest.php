@@ -8,14 +8,18 @@ use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
-use RuntimeException;
 use stdClass;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
-use Waffle\Exception\ValidationException;
+use Waffle\Commons\Utils\Exception\ValidationException;
+use Waffle\Exception\ControllerDispatchException;
 use Waffle\Handler\ControllerArgumentResolver;
+use Waffle\Handler\DtoHydrator;
+use Waffle\Handler\RouteParameterCoercer;
 use Waffle\Service\ReflectionService;
 
 #[CoversClass(ControllerArgumentResolver::class)]
+#[CoversClass(RouteParameterCoercer::class)]
+#[CoversClass(DtoHydrator::class)]
 #[AllowMockObjectsWithoutExpectations]
 final class ControllerArgumentResolverTest extends TestCase
 {
@@ -37,6 +41,23 @@ final class ControllerArgumentResolverTest extends TestCase
 
         static::assertCount(1, $args);
         static::assertSame($request, $args[0]);
+    }
+
+    public function testAnArrayDefaultValueIsPassedAsDeclared(): void
+    {
+        $container = $this->createMock(ContainerInterface::class);
+        $container->method('has')->willReturn(false);
+
+        $controller = new class {
+            public function action(array $tags = ['a', 'b']): void {}
+        };
+
+        $resolver = new ControllerArgumentResolver($container, new ReflectionService());
+
+        static::assertSame(
+            [['a', 'b']],
+            $resolver->resolve($controller, 'action', $this->createStub(ServerRequestInterface::class), []),
+        );
     }
 
     public function testInjectsTypedServiceFromContainer(): void
@@ -397,7 +418,7 @@ final class ControllerArgumentResolverTest extends TestCase
 
         $request = $this->createStub(ServerRequestInterface::class);
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(ControllerDispatchException::class);
         $this->expectExceptionMessage('Argument "$svc"');
 
         new ControllerArgumentResolver($container, new ReflectionService())->resolve(

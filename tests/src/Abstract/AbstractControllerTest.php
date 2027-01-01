@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace WaffleTests\Abstract;
 
+use IgorPhp\IgorBundle\Attribute\WorkerSafe;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
+use ReflectionProperty;
 use Waffle\Abstract\AbstractController;
 use Waffle\Exception\RenderingException;
 
@@ -60,5 +62,16 @@ class AbstractControllerTest extends TestCase
         $this->expectException(RenderingException::class);
 
         $controller->testJson(['bad' => "\xB1\x31"]);
+    }
+
+    public function testTheResponseFactoryIsWorkerSafeSoAContainerMayShareTheController(): void
+    {
+        // An application may register a controller as a shared container instance. A container
+        // locks on every boot (D-076), and its dev-mode compliance scan (DIAG-02) reads #[WorkerSafe]
+        // on a class or a property, never on a method: with the attribute on the setter alone, the
+        // inherited property made such a controller fail to boot in development.
+        $property = new ReflectionProperty(AbstractController::class, 'responseFactory');
+
+        static::assertCount(1, $property->getAttributes(WorkerSafe::class));
     }
 }

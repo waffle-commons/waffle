@@ -9,6 +9,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use RuntimeException;
+use Waffle\Commons\Contracts\Constant\Constant;
 use Waffle\Commons\Contracts\Routing\Exception\RouteNotFoundExceptionInterface;
 use Waffle\Commons\Contracts\Routing\RouterInterface;
 
@@ -35,9 +36,9 @@ final readonly class FakeRoutingMiddleware implements MiddlewareInterface
             $request = $request
                 ->withAttribute('_classname', $match->className)
                 ->withAttribute('_method', $match->method)
-                ->withAttribute('_arguments', $match->arguments)
-                ->withAttribute('_path', $match->path)
-                ->withAttribute('_name', $match->name)
+                ->withAttribute(Constant::ATTR_ARGUMENTS, $match->arguments)
+                ->withAttribute(Constant::ATTR_PATH, $match->path)
+                ->withAttribute(Constant::ATTR_NAME, $match->name)
                 ->withAttribute('_params', $match->params);
         } catch (RuntimeException|RouteNotFoundExceptionInterface $e) {
             throw $e;

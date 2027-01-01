@@ -13,7 +13,9 @@
 .project-memory/
 .tooling-venv/
 graphify-out/
-scripts/
+scripts/*
+!scripts/igor-pinned.sh
+!scripts/mago-pinned.sh
 
 # Vendors
 vendor/

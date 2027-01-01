@@ -7,27 +7,34 @@ namespace WaffleTests\Helper;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\ContainerInterface as PsrContainerInterface;
 use Psr\Container\NotFoundExceptionInterface;
-use Waffle\Commons\Contracts\Container\ContainerInterface;
+use Waffle\Commons\Contracts\Container\LockableContainerInterface;
 
-class MockContainer implements ContainerInterface, PsrContainerInterface
+class MockContainer implements LockableContainerInterface, PsrContainerInterface
 {
     private array $services = [];
     private array $building = [];
 
     #[\Override]
-    public function get(string $id): mixed
+    public function get(string $id): object
     {
-        if (!$this->has($id)) {
-            // Try to autoload if class exists but not explicitly set
-            if (class_exists($id)) {
-                return $this->resolve($id);
-            }
+        // An id it does not hold still resolves when it names a class (autowiring).
+        if (!$this->has($id) && !class_exists($id)) {
             throw new class("Service or class \"{$id}\" not found.") extends \Exception implements
                 NotFoundExceptionInterface {};
         }
 
-        return $this->resolve($id);
+        $instance = $this->resolve($id);
+        if (!is_object($instance)) {
+            throw new class("Entry \"{$id}\" is not an object.") extends \Exception implements
+                ContainerExceptionInterface {};
+        }
+
+        return $instance;
     }
+
+    /** The kernel locks its container once configured; the double stays open so tests can rewire it. */
+    #[\Override]
+    public function lock(): void {}
 
     private function resolve(string $id)
     {

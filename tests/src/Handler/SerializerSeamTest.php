@@ -15,6 +15,8 @@ use Waffle\Commons\Contracts\Serializer\DtoSerializerInterface;
 use Waffle\Handler\ControllerArgumentResolver;
 use Waffle\Handler\ControllerDispatcher;
 use Waffle\Handler\ControllerResponseConverter;
+use Waffle\Handler\DtoHydrator;
+use Waffle\Handler\RouteParameterCoercer;
 use Waffle\Service\ReflectionService;
 use WaffleTests\AbstractTestCase as TestCase;
 use WaffleTests\Helper\Dto\UserRegistrationDto;
@@ -26,6 +28,8 @@ use WaffleTests\Helper\RecordingSerializer;
  * nothing changes.
  */
 #[CoversClass(ControllerArgumentResolver::class)]
+#[CoversClass(RouteParameterCoercer::class)]
+#[CoversClass(DtoHydrator::class)]
 #[CoversClass(ControllerResponseConverter::class)]
 #[CoversClass(ControllerDispatcher::class)]
 #[AllowMockObjectsWithoutExpectations]

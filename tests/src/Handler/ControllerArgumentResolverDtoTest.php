@@ -6,11 +6,16 @@ namespace WaffleTests\Handler;
 
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
-use Waffle\Exception\ValidationException;
+use Waffle\Commons\Utils\Exception\ValidationException;
+use Waffle\Commons\Utils\Http\RequestBodyError;
+use Waffle\Exception\UndecodedBodyException;
 use Waffle\Handler\ControllerArgumentResolver;
+use Waffle\Handler\DtoHydrator;
+use Waffle\Handler\RouteParameterCoercer;
 use Waffle\Service\ReflectionService;
 use WaffleTests\Helper\Dto\EmptyDto;
 use WaffleTests\Helper\Dto\IntersectionFieldDto;
@@ -23,6 +28,9 @@ use WaffleTests\Helper\Dto\UnionFieldDto;
 use WaffleTests\Helper\Dto\UserRegistrationDto;
 
 #[CoversClass(ControllerArgumentResolver::class)]
+#[CoversClass(RouteParameterCoercer::class)]
+#[CoversClass(DtoHydrator::class)]
+#[CoversClass(UndecodedBodyException::class)]
 #[AllowMockObjectsWithoutExpectations]
 final class ControllerArgumentResolverDtoTest extends TestCase
 {
@@ -80,6 +88,38 @@ final class ControllerArgumentResolverDtoTest extends TestCase
         $this->expectExceptionMessage('Expected JSON object body');
 
         $resolver->resolve(controller: $controller, method: 'register', request: $this->request(null), routeParams: []);
+    }
+
+    /** @return iterable<string, array{string, int, string}> */
+    public static function undecodedBodies(): iterable
+    {
+        yield 'malformed or too deep' => [RequestBodyError::MALFORMED_JSON, 400, 'The request body is not valid JSON.'];
+        yield 'too long' => [RequestBodyError::TOO_LARGE, 413, 'The request body is too large.'];
+    }
+
+    #[DataProvider('undecodedBodies')]
+    public function testABodyTheRequestFactoryDidNotDecodeKeepsItsOwnStatus(
+        string $error,
+        int $status,
+        string $message,
+    ): void {
+        $controller = new class {
+            public function register(UserRegistrationDto $payload): void {}
+        };
+        $request = $this->createMock(ServerRequestInterface::class);
+        $request->method('getParsedBody')->willReturn(null);
+        $request->method('getAttribute')->with(RequestBodyError::ATTRIBUTE)->willReturn($error);
+
+        $this->expectException(UndecodedBodyException::class);
+        $this->expectExceptionCode($status);
+        $this->expectExceptionMessage($message);
+
+        new ControllerArgumentResolver($this->container(), new ReflectionService())->resolve(
+            controller: $controller,
+            method: 'register',
+            request: $request,
+            routeParams: [],
+        );
     }
 
     public function testPropertyHookRejectionBubblesAsValidationException(): void
@@ -196,8 +236,11 @@ final class ControllerArgumentResolverDtoTest extends TestCase
             // with no field name (DTO author opted out of structured reporting).
             static::assertNull($e->getField());
             static::assertSame(422, $e->getCode());
-            static::assertSame('code must not be empty.', $e->getMessage());
+            // S-A10-04: a plain exception's text may hold an internal detail, so the
+            // client-facing 422 carries a fixed message; the original stays `previous`.
+            static::assertSame('The payload is invalid.', $e->getMessage());
             static::assertInstanceOf(\InvalidArgumentException::class, $e->getPrevious());
+            static::assertSame('code must not be empty.', $e->getPrevious()->getMessage());
         }
     }
 

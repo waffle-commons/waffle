@@ -18,7 +18,7 @@ The application kernel. Orchestrates request handling against the PSR-15 middlew
 
 When the application registers a `Contracts\Serializer\DtoSerializerInterface` (`waffle-commons/serializer`), the kernel uses it at the HTTP boundary:
 
-- `ControllerArgumentResolver` hydrates a `#[Dto]` parameter through it: from the parsed body when the request factory parsed one, otherwise from the raw body, decoded within the serializer's limits. PUT and PATCH bodies, which the request factory leaves unparsed, now hydrate DTOs too.
+- `ControllerArgumentResolver` hydrates a `#[Dto]` parameter through it: from the parsed body when the request factory parsed one, otherwise from the raw body, decoded within the serializer's limits. PUT and PATCH bodies, which the request factory leaves unparsed, now hydrate DTOs too. Without a serializer, a posted JSON body that is malformed or past the request factory's limits answers `400` or `413` (`Exception\UndecodedBodyException`).
 - `ControllerResponseConverter` writes a returned `#[Dto]` as a `200` JSON response, the shape the OpenAPI document describes.
 - `ControllerDispatcher` takes the serializer by constructor and hands it to its default converter; `AbstractKernel`'s default wiring passes the registered serializer to the resolver and the dispatcher.
 
@@ -27,7 +27,7 @@ Without a serializer, every path behaves as before. The kernel also exposes its 
 ## 🆕 Beta-1 highlights
 
 - **Kernel decoupling.** `AbstractKernel::handle()` resolves the terminal handler from the container under `Psr\Http\Server\RequestHandlerInterface` — there is no hard-coded `new ControllerDispatcher(...)` on the hot path. `configure()` registers a default `ControllerDispatcher` only when the slot is empty (`has()`-gated, idempotent), so an app can swap in its own terminal handler by pre-registering one.
-- **Native DTO validation → 422.** `ControllerArgumentResolver` hydrates `#[Dto]`-tagged parameters from the parsed request body, letting PHP 8.5 *set* property hooks run their assertions during construction. A hook failure is trapped and re-thrown as a unified `ValidationException`, which the error handler renders as RFC 7807 `422 Unprocessable Entity` — closing the Mass-Assignment gap without any external validation package.
+- **Native DTO validation → 422.** `ControllerArgumentResolver` hydrates `#[Dto]`-tagged parameters from the parsed request body, letting PHP 8.5 *set* property hooks run their assertions during construction. A hook failure is trapped and re-thrown as a unified `ValidationException`, which the error handler renders as RFC 7807 `422 Unprocessable Content` — closing the Mass-Assignment gap without any external validation package.
 
 ## 📦 Installation
 
@@ -40,71 +40,76 @@ composer require waffle-commons/waffle
 | Class | Role |
 | :--- | :--- |
 | `Waffle\Kernel` | Concrete kernel. Extends `AbstractKernel`. |
-| `Waffle\Abstract\AbstractKernel` | Implements `KernelInterface::boot/configure/handle/reset`; provides DI setters for `setContainerImplementation`, `setConfiguration`, `setSecurity`, `setMiddlewareStack`, `setEventDispatcher`. |
+| `Waffle\Abstract\AbstractKernel` | Implements `KernelInterface::boot/configure/handle/reset`. Its constructor takes the configuration, the container, the security, the middleware stack and a logger; `setEventDispatcher()` takes the one optional collaborator. |
 | `Waffle\Abstract\AbstractController` | Convenient base for app controllers; provides PSR-7 helper accessors. |
 | `Waffle\Abstract\AbstractSystem` | Internal lifecycle binder used by `Waffle\Core\System`. |
 | `Waffle\Core\System` | Boots the security / container linkage once the kernel reaches `configure()`. |
-| `Waffle\Core\BaseController` | Default `BaseControllerInterface` implementation. |
+| `Waffle\Core\BaseController` | Default `BaseControllerInterface` implementation. The interface is deprecated since 0.1.0-beta8 and removed in 1.0.0-RC1 (D-080): extend `AbstractController`, which keeps implementing it until then. |
 | `Waffle\Handler\ControllerDispatcher` | Terminal PSR-15 handler that the middleware stack falls through to. Calls the controller method resolved from `_controller` and `_route_params`. |
 | `Waffle\Handler\ControllerArgumentResolver` | Hydrates controller parameters, including `#[Dto]`-tagged DTOs from the parsed body. |
 | `Waffle\Handler\ControllerResponseConverter` | Converts a controller's scalar / array return into a PSR-7 `ResponseInterface`. |
-| `Waffle\Exception\*` | Domain exceptions (`WaffleException`, `RouteNotFoundException`, `RenderingException`, `ValidationException`, `InvalidConfigurationException`). |
+| `Waffle\Exception\*` | Domain exceptions (`WaffleException`, `RenderingException`, `InvalidConfigurationException`, …). `ValidationException`, `RouteNotFoundException` and `Container\NotFoundException` are deprecated since 0.1.0-beta8 and removed in 1.0.0-RC1: throw utils' `ValidationException`, catch the contracts' interfaces. |
 
 ## 🚀 Composing a kernel
 
 ```php
-use Waffle\Kernel;
-use Waffle\Commons\Container\Container;
+use Waffle\Commons\Auth\SecurityContext;
 use Waffle\Commons\Config\Config;
-use Waffle\Commons\Pipeline\MiddlewareStack;
-use Waffle\Commons\Security\Security;
+use Waffle\Commons\Container\Container;
+use Waffle\Commons\Contracts\Config\ConfigInterface;
+use Waffle\Commons\ErrorHandler\Middleware\ErrorHandlerMiddleware;
+use Waffle\Commons\ErrorHandler\Renderer\JsonErrorRenderer;
 use Waffle\Commons\EventDispatcher\Dispatcher\EventDispatcher;
 use Waffle\Commons\EventDispatcher\Provider\ListenerProvider;
+use Waffle\Commons\Http\Factory\ResponseFactory;
 use Waffle\Commons\Log\StreamLogger;
+use Waffle\Commons\Pipeline\CoreRoutingMiddleware;
+use Waffle\Commons\Pipeline\Middleware\TrustedHostMiddleware;
+use Waffle\Commons\Pipeline\MiddlewareStack;
+use Waffle\Commons\Routing\Router;
+use Waffle\Commons\Security\Container\SecureContainer;
+use Waffle\Commons\Security\Middleware\SecurityMiddleware;
+use Waffle\Commons\Security\Security;
+use Waffle\Kernel;
 
-$config = new Config(__DIR__ . '/config', getenv('APP_ENV') ?: 'prod');
+$config = new Config(__DIR__ . '/config', 'prod');
+$logger = new StreamLogger(streamPath: 'php://stderr');
+$security = new Security($config);
+$inner = new Container([ConfigInterface::class => $config]);
+$container = new SecureContainer($inner, $security, new SecurityContext());
+$responses = new ResponseFactory();
+$router = new Router(directory: __DIR__ . '/src/Controller')->boot($inner);
 
-$container = new Container();
-$container->set(ConfigInterface::class, $config);
-
-$kernel = new Kernel(new StreamLogger());
-$kernel->setConfiguration($config);
-$kernel->setContainerImplementation($container);
-$kernel->setSecurity(new Security($config));
-$kernel->setMiddlewareStack((new MiddlewareStack())
-    ->add(new ErrorHandlerMiddleware($renderer, $logger))
+$stack = new MiddlewareStack()
+    ->add(new ErrorHandlerMiddleware(new JsonErrorRenderer($responses), $logger))
+    // An empty list stops the boot: allowEmpty: true accepts one, in development and tests.
     ->add(new TrustedHostMiddleware($config->getArray('waffle.trusted_hosts', []) ?? []))
-    ->add(new CoreRoutingMiddleware($router))
-    ->add(new SecurityMiddleware($kernel->security))
+    ->add(new CoreRoutingMiddleware($router, $responses))
+    ->add(new SecurityMiddleware($container, $logger));
+
+$kernel = new Kernel(
+    config: $config,
+    container: $container,
+    security: $security,
+    middlewareStack: $stack,
+    logger: $logger,
 );
 $kernel->setEventDispatcher(new EventDispatcher(new ListenerProvider()));
 ```
 
-The setter signatures, verbatim from `src/Abstract/AbstractKernel.php`:
-
-```php
-public function setContainerImplementation(PsrContainerInterface $container): void;
-public function setConfiguration(ConfigInterface $config): void;
-public function setSecurity(SecurityInterface $security): void;
-public function setMiddlewareStack(MiddlewareStackInterface $stack): void;
-public function setEventDispatcher(EventDispatcherInterface $dispatcher): void;
-```
-
-The constructor takes a PSR-3 logger only (defaults to `NullLogger`):
-
-```php
-public function __construct(protected LoggerInterface $logger = new NullLogger())
-```
+Every collaborator the kernel needs is a constructor argument, so a half-built kernel cannot exist. The event
+dispatcher is the one optional collaborator, set once at boot: without it, the lifecycle events are not dispatched.
+The skeleton's `src/Factory/AppKernelFactory.php` is the complete version, with CSRF, authentication, rate limiting,
+probes and telemetry.
 
 ## 🔁 Request lifecycle
 
 1. `handle(ServerRequestInterface)` ensures `boot()` + `configure()` have run (idempotent — the `$booted` guard short-circuits subsequent calls).
-2. `validateState()` rejects an unconfigured kernel with `RuntimeException` / `ContainerException` / `NotFoundException` as appropriate.
-3. `RequestReceivedEvent` is dispatched; listeners may swap the request.
-4. The middleware stack runs; the terminal handler is a `ControllerDispatcher` resolving the route's `_controller` + `_route_params`.
-5. `ResponseGeneratedEvent` is dispatched; listeners may swap the response.
-6. The response is returned to `WaffleRuntime` which emits it and calls `terminate()` for post-emission listeners.
-7. `reset()` clears request-scoped state (container reset).
+2. `RequestReceivedEvent` is dispatched; listeners may swap the request.
+3. The middleware stack runs; the terminal handler is a `ControllerDispatcher` resolving the route's `_controller` + `_route_params`.
+4. `ResponseGeneratedEvent` is dispatched; listeners may swap the response.
+5. The response is returned to `WaffleRuntime` which emits it and calls `terminate()` for post-emission listeners.
+6. `reset()` clears request-scoped state (container reset).
 
 ## 📨 Built-in events
 
@@ -112,18 +117,18 @@ public function __construct(protected LoggerInterface $logger = new NullLogger()
 - `Waffle\Event\ResponseGeneratedEvent` — fires after the pipeline returns.
 - `Waffle\Event\TerminateEvent` — fires after the response is emitted (for heavy async work).
 
-All three are PSR-14 events; `RequestReceivedEvent` and `ResponseGeneratedEvent` are *not* stoppable — they expose mutator methods (`getRequest()`, `getResponse()`) so listeners can replace the message.
+All three are PSR-14 events; `RequestReceivedEvent` and `ResponseGeneratedEvent` are *not* stoppable — a listener replaces the message by returning the event's copy (`withRequest()`, `withResponse()`).
 
 ## 🐘 PHP 8.5 features used
 
 - `protected(set)` asymmetric visibility on `$system` and `$middlewareStack`.
-- Constructor property promotion on `$logger`.
+- Constructor property promotion on every collaborator.
 - Typed-constant defaults (`Constant::ENV_PROD`).
 - `#[\Override]` on every method overriding `KernelInterface`.
 
 ## 🧭 Architectural boundary (`mago guard`)
 
-An active dependency **perimeter** is enforced on every CI run by `vendor/bin/mago guard` (bundled into `composer mago`; zero baselines). The rules live in [`mago.toml`](./mago.toml) under `[guard.perimeter]` — a forbidden `use` statement fails the build, not a reviewer.
+An active dependency **perimeter** is enforced on every CI run by `composer guard` (bundled into `composer mago`; zero baselines). The rules live in [`mago.toml`](./mago.toml) under `[guard.perimeter]` — a forbidden `use` statement fails the build, not a reviewer.
 
 As the framework assembly package, `waffle` lives under the top-level `Waffle` namespace (not `Waffle\Commons\*`). Production code under `Waffle` may depend **only** on:
 

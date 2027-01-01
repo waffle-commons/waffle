@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace WaffleTests\Helper\Dto;
 
 use Waffle\Commons\Contracts\Attribute\Dto;
-use Waffle\Exception\ValidationException;
+use Waffle\Commons\Utils\Exception\ValidationException;
 
 /**
  * Canonical Phase 2 DTO sample: validation lives inside Property Hooks (RFC-011).

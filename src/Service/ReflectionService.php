@@ -58,8 +58,14 @@ final readonly class ReflectionService implements ReflectionServiceInterface
      * Instantiates the class. Named args ([param => value]) are spread so PHP 8.5 named-argument
      * matching applies — callers do not need to know the constructor's positional order.
      *
-     * @param class-string $className
-     * @param array<string, mixed> $namedArgs
+     * @template T of object
+     *
+     * @param class-string<T>                          $className
+     * @param array<string, scalar|array|object|null> $namedArgs
+     *
+     * @return T
+     *
+     * @throws \ReflectionException When the class does not exist or its constructor is not public.
      */
     #[\Override]
     public function newInstance(string $className, array $namedArgs = []): object

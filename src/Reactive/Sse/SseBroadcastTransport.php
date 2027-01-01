@@ -24,6 +24,9 @@ use function sprintf;
  *
  * Stateless: it holds only its sink and writes synchronously when the
  * finish-request flush invokes it.
+ *
+ * @deprecated since 0.1.0-beta8: the no-go verdict of 2026-12-05 (SPK-02); a hub-tested design returns in 1.1, until
+ *             then dispatch an explicit event; removed in 1.0.0-RC1
  */
 final readonly class SseBroadcastTransport implements BroadcastTransportInterface
 {

@@ -19,6 +19,9 @@ use Waffle\Commons\Contracts\Service\ResettableInterface;
  * it implements {@see ResettableInterface} DIRECTLY (not merely transitively via
  * {@see BroadcastBufferInterface}) — the shallow worker-safety audit requires the
  * explicit clause — and the kernel empties it after every request.
+ *
+ * @deprecated since 0.1.0-beta8: the no-go verdict of 2026-12-05 (SPK-02); a hub-tested design returns in 1.1, until
+ *             then dispatch an explicit event; removed in 1.0.0-RC1
  */
 final class RequestBroadcastBuffer implements BroadcastBufferInterface, ResettableInterface
 {

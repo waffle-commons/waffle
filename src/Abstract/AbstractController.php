@@ -14,6 +14,10 @@ use Waffle\Exception\RenderingException;
 
 abstract class AbstractController implements BaseControllerInterface, ResponseFactoryAwareInterface
 {
+    #[WorkerSafe(
+        scope: 'setter-di',
+        reason: 'the stateless PSR-17 response factory, set by ControllerDispatcher before each action; a controller the container shares keeps no request state in it',
+    )]
     protected ResponseFactoryInterface $responseFactory;
 
     /**

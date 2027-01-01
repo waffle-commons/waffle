@@ -7,7 +7,7 @@ namespace Waffle\Event;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
-final class TerminateEvent
+final readonly class TerminateEvent
 {
     public function __construct(
         public private(set) ServerRequestInterface $request,

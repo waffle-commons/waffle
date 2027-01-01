@@ -18,7 +18,10 @@ use WaffleTests\Helper\RecordingLogger;
  * Verifies: with WAFFLE_AOT=1 + a valid artifact, the compiled container wraps the
  * runtime and serves the same services; with the flag off, a missing artifact, a
  * corrupt artifact, a wrong class, or a construction failure, the loader returns
- * the runtime container unchanged and (when enabled) logs a warning.
+ * the runtime container unchanged; what is wrong with an artifact that exists is
+ * logged as a warning, a missing one is not.
+ *
+ * @deprecated since 0.1.0-beta8: tests the deprecated loader; removed with it in 1.0.0-RC1
  */
 #[CoversClass(CompiledContainerLoader::class)]
 final class CompiledContainerLoaderTest extends TestCase
@@ -95,7 +98,7 @@ final class CompiledContainerLoaderTest extends TestCase
                 ) {}
 
                 #[\\Override]
-                public function get(string \$id): mixed
+                public function get(string \$id): object
                 {
                     return \$this->runtime->get(\$id);
                 }
@@ -107,7 +110,7 @@ final class CompiledContainerLoaderTest extends TestCase
                 }
 
                 #[\\Override]
-                public function set(string \$id, object|callable|string \$concrete): void
+                public function set(string \$id, object|string \$concrete): void
                 {
                     \$this->runtime->set(\$id, \$concrete);
                 }
@@ -180,6 +183,7 @@ final class CompiledContainerLoaderTest extends TestCase
         static::assertCount(1, $logger->records, 'exactly one warning on a clean load');
         static::assertSame('warning', $logger->records[0]['level']);
         static::assertStringContainsString('AOT compiled container loaded', $logger->records[0]['message']);
+        static::assertStringContainsString('removed in 1.0.0-RC1', $logger->records[0]['message']);
         static::assertStringContainsString('MUST regenerate', $logger->records[0]['message']);
         static::assertStringContainsString(CompiledContainerLoader::REBUILD_COMMAND, $logger->records[0]['message']);
         static::assertSame(
@@ -188,7 +192,65 @@ final class CompiledContainerLoaderTest extends TestCase
         );
     }
 
-    public function testEnabledWithMissingArtifactFallsBackAndWarns(): void
+    public function testWriteProtectionRefusesAnArtifactTheWorkerCanWrite(): void
+    {
+        // S-A08-02: a file-write primitive in the worker must not become code
+        // execution at the next boot, so a protected load refuses an artifact the
+        // process can write (the file or its directory) WITHOUT including it.
+        $this->enable();
+        $runtime = new MockContainer();
+        $logger = new RecordingLogger();
+
+        $fqcn = $this->writeValidArtifact();
+        $file = end($this->artifacts);
+        static::assertIsString($file);
+
+        $loader = new CompiledContainerLoader(
+            artifactPath: $file,
+            compiledClass: $fqcn,
+            logger: $logger,
+            requireWriteProtected: true,
+        );
+
+        static::assertSame($runtime, $loader->load($runtime));
+        static::assertFalse(class_exists($fqcn, false), 'a refused artifact is never included');
+        static::assertCount(1, $logger->records);
+        static::assertStringContainsString('writable by the worker', $logger->records[0]['message']);
+        static::assertStringContainsString(
+            'stop compiling it, and delete the artifact',
+            $logger->records[0]['message'],
+        );
+    }
+
+    public function testWriteProtectionLoadsAnArtifactTheWorkerCannotWrite(): void
+    {
+        $this->enable();
+        $runtime = new MockContainer();
+
+        $fqcn = $this->writeValidArtifact();
+        $file = end($this->artifacts);
+        static::assertIsString($file);
+        chmod($file, 0o444);
+        chmod($this->tempDir, 0o555);
+        clearstatcache();
+
+        try {
+            $loader = new CompiledContainerLoader(
+                artifactPath: $file,
+                compiledClass: $fqcn,
+                logger: new RecordingLogger(),
+                requireWriteProtected: true,
+            );
+
+            static::assertInstanceOf(CompiledContainerInterface::class, $loader->load($runtime));
+        } finally {
+            chmod($this->tempDir, 0o755);
+            chmod($file, 0o644);
+        }
+    }
+
+    /** `WAFFLE_AOT=1` also serves the compiled normalizers: an application without a compiled container is no anomaly. */
+    public function testEnabledWithMissingArtifactFallsBackWithoutAWarning(): void
     {
         $this->enable();
         $runtime = new MockContainer();
@@ -198,7 +260,8 @@ final class CompiledContainerLoaderTest extends TestCase
 
         static::assertSame($runtime, $loader->load($runtime));
         static::assertNotEmpty($logger->records);
-        static::assertStringContainsString('no compiled-container artifact', $logger->records[0]['message']);
+        static::assertSame(['debug'], array_column($logger->records, 'level'));
+        static::assertStringContainsString('No compiled container to load', $logger->records[0]['message']);
     }
 
     public function testEnabledWithCorruptArtifactFallsBackAndWarns(): void
@@ -274,13 +337,13 @@ final class CompiledContainerLoaderTest extends TestCase
                 }
 
                 #[\\Override]
-                public function get(string \$id): mixed { return null; }
+                public function get(string \$id): object { throw new \\RuntimeException('No entry.'); }
 
                 #[\\Override]
                 public function has(string \$id): bool { return false; }
 
                 #[\\Override]
-                public function set(string \$id, object|callable|string \$concrete): void {}
+                public function set(string \$id, object|string \$concrete): void {}
 
                 #[\\Override]
                 public function reset(): void {}

@@ -9,10 +9,12 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Waffle\Commons\Contracts\Config\ConfigInterface;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
+use Waffle\Commons\Contracts\Container\LockableContainerInterface;
 use Waffle\Commons\Contracts\Pipeline\MiddlewareStackInterface;
 use Waffle\Commons\Contracts\Security\SecurityInterface;
 use Waffle\Core\System;
 use Waffle\Kernel;
+use WaffleTests\Helper\MissingEntryException;
 
 /**
  * Test double for the concrete Kernel.
@@ -146,15 +148,22 @@ class WebKernel extends Kernel
 
     public static function defaultContainer(): ContainerInterface
     {
-        return new class implements ContainerInterface {
-            /** @var array<string, mixed> */
+        return new class implements LockableContainerInterface {
+            /** @var array<string, object|string> */
             private array $services = [];
 
             #[\Override]
-            public function get(string $id): mixed
+            public function get(string $id): object
             {
-                return $this->services[$id] ?? null;
+                $service = $this->services[$id] ?? null;
+
+                return is_object($service)
+                    ? $service
+                    : throw new MissingEntryException(sprintf('No object for "%s".', $id));
             }
+
+            #[\Override]
+            public function lock(): void {}
 
             #[\Override]
             public function has(string $id): bool
@@ -163,7 +172,7 @@ class WebKernel extends Kernel
             }
 
             #[\Override]
-            public function set(string $id, mixed $concrete): void
+            public function set(string $id, object|string $concrete): void
             {
                 // Don't let the ContainerFactory scan overwrite a pre-wired object
                 // with a discovered class-name string.
